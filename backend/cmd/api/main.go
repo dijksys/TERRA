@@ -95,7 +95,7 @@ func main() {
 	authSvc := auth.NewService(cfg, authRepo, usersRepo, google, states, turnstile, auditRepo)
 	downloadSvc := downloads.NewService(cfg, downloadRepo, driveSvc, usersRepo, store, auditRepo)
 	adminSvc := admin.NewService(pool, usersRepo, orgRepo, auditRepo, driveRepo, downloadRepo)
-	reportsSvc := reports.NewService(reports.NewRepository(pool), orgRepo, auditRepo)
+	reportsSvc := reports.NewService(reports.NewRepository(pool), orgRepo, auditRepo, cfg.Timezone)
 	adminSvc.SetQueueWarningThreshold(cfg.Limits.QueueWarningThreshold)
 	realtimeSvc := realtime.NewService(cfg, log, pool, downloadSvc, downloadRepo, authRepo, usersRepo,
 		func(ctx context.Context, full bool) (any, error) {
@@ -113,8 +113,8 @@ func main() {
 		Org:      organization.NewHandler(orgSvc, cfg.SessionSecret),
 		Drive:    drive.NewHandler(driveSvc, cfg.SessionSecret),
 		Download: downloads.NewHandler(downloadSvc, downloadRepo, cfg, cfg.SessionSecret),
-		Admin:    admin.NewHandler(adminSvc, cfg.SessionSecret),
-		Reports:  reports.NewHandler(reportsSvc, cfg.SessionSecret),
+		Admin:    admin.NewHandler(adminSvc, cfg.SessionSecret, cfg.Timezone),
+		Reports:  reports.NewHandler(reportsSvc, cfg.SessionSecret, cfg.Timezone),
 		Realtime: realtimeSvc,
 	})
 

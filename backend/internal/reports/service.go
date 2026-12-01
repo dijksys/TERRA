@@ -2,6 +2,7 @@ package reports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -20,10 +21,14 @@ type Service struct {
 	repo  *Repository
 	org   *organization.Repository
 	audit *audit.Repository
+	loc   *time.Location
 }
 
-func NewService(repo *Repository, org *organization.Repository, auditRepo *audit.Repository) *Service {
-	return &Service{repo: repo, org: org, audit: auditRepo}
+func NewService(repo *Repository, org *organization.Repository, auditRepo *audit.Repository, location *time.Location) *Service {
+	if location == nil {
+		location = time.UTC
+	}
+	return &Service{repo: repo, org: org, audit: auditRepo, loc: location}
 }
 
 var catalog = []Report{
@@ -218,14 +223,16 @@ func (s *Service) Export(ctx context.Context, actor principal.Identity, id strin
 	if err != nil {
 		return nil, err
 	}
-	s.audit.Record(ctx, audit.Event{
+	if err := s.audit.RecordStrict(ctx, audit.Event{
 		ActorUserID: &actor.ID, Action: "admin.report.exported", TargetType: "report", TargetID: id,
 		Metadata: map[string]any{
 			"report": table.title, "report_id": id, "format": format, "scope": scope,
 			"period": table.period, "area": table.area, "records": table.total,
 		},
 		IPHash: ipHash,
-	})
+	}); err != nil {
+		return nil, apperr.Internal(errors.New("no se pudo registrar la exportación en auditoría"))
+	}
 	name := fmt.Sprintf("terra-%s-%s.%s", id, time.Now().UTC().Format("20060102-150405"), ext)
 	return &ExportFile{Name: name, ContentType: contentType, Data: data, Records: table.total}, nil
 }
@@ -239,6 +246,7 @@ func (s *Service) query(ctx context.Context, id, scope string, f Filter, limit, 
 	table := &tableData{
 		title: title, scope: scope, columns: columnsFor(id),
 		period: periodLabel(report, f), area: s.areaLabel(ctx, f.AreaID),
+		generatedAt: time.Now().In(s.loc),
 	}
 	var err error
 	switch id {
@@ -275,6 +283,15 @@ func (s *Service) query(ctx context.Context, id, scope string, f Filter, limit, 
 	}
 	if table.rows == nil {
 		table.rows = []map[string]any{}
+	}
+	for _, row := range table.rows {
+		for _, column := range table.columns {
+			if column.Type == "date" || column.Type == "datetime" {
+				if parsed, ok := row[column.Key].(time.Time); ok {
+					row[column.Key] = parsed.In(s.loc)
+				}
+			}
+		}
 	}
 	if table.summary == nil {
 		table.summary = []Summary{}

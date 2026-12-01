@@ -112,8 +112,40 @@ const unknownEvent = {
   created_at: '2026-11-07T18:20:00Z',
 }
 
-const allEvents = [operatorEvent, workerUpdatedEvent, downloadEvent, driveEvent, fileEvent, unknownEvent]
-const operationalEvents = [workerUpdatedEvent, downloadEvent, driveEvent]
+const reportExportEvent = {
+  id: 7,
+  action: 'admin.report.exported',
+  actor_name: 'Ada Admin',
+  target_type: 'report',
+  target_id: 'workers',
+  metadata: {
+    report: 'Trabajadores',
+    report_id: 'workers',
+    format: 'pdf',
+    scope: 'institutional',
+    period: '01/12/2026 – 01/12/2026',
+    area: 'Recursos Humanos',
+    records: 12,
+    refresh_token: 'token-no-visible',
+  },
+  created_at: '2026-11-07T18:30:00Z',
+}
+
+const operationalReportExportEvent = {
+  ...reportExportEvent,
+  id: 8,
+  actor_name: 'Marta Moderadora',
+  metadata: {
+    ...reportExportEvent.metadata,
+    scope: 'operational',
+    format: 'xlsx',
+    records: 4,
+  },
+  created_at: '2026-11-07T18:35:00Z',
+}
+
+const allEvents = [operatorEvent, workerUpdatedEvent, downloadEvent, driveEvent, fileEvent, unknownEvent, reportExportEvent]
+const operationalEvents = [workerUpdatedEvent, downloadEvent, driveEvent, operationalReportExportEvent]
 
 async function mockAudit(page, role, events) {
   await page.route('**/api/v1/**', (route) => {
@@ -381,4 +413,29 @@ test('el detalle se adapta a móvil y True Black', async ({ page }) => {
   const darkDialog = await openDetail(page, 'Google Drive conectado')
   await expect(darkDialog.getByText('maria@example.test')).toBeVisible()
   await expect(page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(255, 255, 255)')
+})
+
+test('presenta las exportaciones de reportes con formato, alcance y sin secretos', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockAudit(page, 'admin', allEvents)
+  await page.goto('/app/admin/audit')
+  await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible()
+
+  let dialog = await openDetail(page, 'Reporte exportado')
+  await expect(dialog.getByText('Reportes').first()).toBeVisible()
+  await expect(dialog.getByText('PDF', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Institucional', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Trabajadores')).toBeVisible()
+  await expect(dialog.getByText('12', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('token-no-visible')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cerrar detalle de auditoría' }).click()
+
+  await page.unroute('**/api/v1/**')
+  await mockAudit(page, 'moderator', operationalEvents)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible()
+  dialog = await openDetail(page, 'Reporte exportado')
+  await expect(dialog.getByText('Excel (XLSX)', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Operacional', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('token-no-visible')).toHaveCount(0)
 })

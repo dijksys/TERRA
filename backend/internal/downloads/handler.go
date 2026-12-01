@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -72,7 +73,7 @@ func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	actor, _ := principal.Current(r.Context())
 	page, size, _ := httpx.Pagination(r)
-	filter, err := parseJobFilter(r, page, size)
+	filter, err := parseJobFilter(r, page, size, h.cfg.Timezone)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -101,7 +102,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, summary)
 }
 
-func parseJobFilter(r *http.Request, page, size int) (ListFilter, error) {
+func parseJobFilter(r *http.Request, page, size int, location *time.Location) (ListFilter, error) {
 	q := r.URL.Query()
 	status := strings.TrimSpace(q.Get("status"))
 	if !IsKnownJobStatus(status) {
@@ -127,7 +128,7 @@ func parseJobFilter(r *http.Request, page, size int) (ListFilter, error) {
 		}
 		f.RequesterID = &id
 	}
-	from, toExclusive, err := httpx.ParseDateRange(q)
+	from, toExclusive, err := httpx.ParseDateRange(q, location)
 	if err != nil {
 		return f, err
 	}

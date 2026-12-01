@@ -100,6 +100,16 @@ multipágina con cabecera repetida y numeración) y `excelize/v2` (hojas Resumen
 formatos de fecha y número, filtros y panel congelado). El límite es 20 000 filas por
 exportación; no se trunca silenciosamente.
 
+La entrega de un archivo exige que `admin.report.exported` se haya persistido mediante
+`audit.Repository.RecordStrict`; si falla la serialización o PostgreSQL, el documento no se
+entrega. Las vistas previas no generan eventos. `APP_TIMEZONE` (por defecto
+`America/Lima`) define los límites inclusivos `>= from` y `< toExclusive` y la hora local
+mostrada en PDF/XLSX; el nombre técnico del archivo conserva UTC.
+
+El límite de 20 000 filas mantiene la generación XLSX en memoria con Excelize. La prueba de
+referencia `BenchmarkBuildXLSXMaxRows` mide aproximadamente 0,35 s y 110 MB en el entorno
+local; no se aumenta el límite ni se introduce streaming sin una necesidad medida superior.
+
 ## Worker
 
 - Procesa un trabajo a la vez; dentro usa un pool acotado por `WORKER_CONCURRENCY`.

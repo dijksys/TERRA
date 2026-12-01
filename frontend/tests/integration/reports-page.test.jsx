@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReportsPage from '../../src/pages/admin/ReportsPage'
@@ -137,6 +138,19 @@ describe('Página de Reportes', () => {
     await screen.findByText('María Rodríguez')
     expect(screen.queryByRole('link', { name: 'Descargar PDF' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Exportar Excel' })).not.toBeInTheDocument()
+  })
+
+  it('filtra la auditoría por acción y conserva el filtro en la exportación', async () => {
+    renderPage()
+    await screen.findByText('María Rodríguez')
+    fireEvent.click(screen.getByRole('button', { name: /Auditoría institucional/ }))
+    const action = await screen.findByLabelText('Acción')
+    fireEvent.change(action, { target: { value: 'admin.report.exported' } })
+    fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
+
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(expect.stringContaining('action=admin.report.exported')))
+    expect(screen.getByRole('link', { name: 'Descargar PDF' }).getAttribute('href')).toContain('action=admin.report.exported')
+    expect(screen.getByRole('link', { name: 'Exportar Excel' }).getAttribute('href')).toContain('action=admin.report.exported')
   })
 
   it('carga los cargos solo al elegir área en trabajadores', async () => {

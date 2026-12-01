@@ -6,6 +6,7 @@ export const AUDIT_CATEGORIES = {
   policy: { label: 'Política institucional', tone: 'bg-amber-100 text-amber-800' },
   jobs: { label: 'Trabajos de descarga', tone: 'bg-brand-50 text-brand-800' },
   files: { label: 'Archivos', tone: 'bg-slate-100 text-slate-700' },
+  reports: { label: 'Reportes', tone: 'bg-sky-100 text-sky-800' },
   system: { label: 'Sistema', tone: 'bg-slate-100 text-slate-700' },
 }
 
@@ -130,6 +131,12 @@ export const AUDIT_ACTIONS = {
     'Reintento de los elementos fallidos de un trabajo.',
   ),
 
+  'admin.report.exported': action(
+    'Reporte exportado', 'reports',
+    'Generación y entrega de un informe institucional en PDF o Excel.',
+    ['report', 'report_id', 'format', 'scope', 'period', 'area', 'records'],
+  ),
+
   'file.accessed': action(
     'Acceso al archivo autorizado', 'files',
     'Descarga autorizada de un archivo almacenado.',
@@ -171,6 +178,13 @@ export const AUDIT_FIELD_LABELS = {
   name: 'Nombre',
   version: 'Versión',
   responsibilities: 'Responsabilidades',
+  report: 'Informe',
+  report_id: 'Identificador del informe',
+  format: 'Formato',
+  scope: 'Alcance',
+  period: 'Periodo',
+  area: 'Área',
+  records: 'Registros exportados',
 }
 
 export const TARGET_LABELS = {
@@ -182,6 +196,7 @@ export const TARGET_LABELS = {
   download_job: 'Trabajo de descarga',
   stored_file: 'Archivo almacenado',
   session: 'Sesión',
+  report: 'Reporte',
 }
 
 const SENSITIVE_KEYS = new Set([

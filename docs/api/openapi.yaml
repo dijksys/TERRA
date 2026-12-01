@@ -935,6 +935,7 @@ paths:
         - $ref: "#/components/parameters/FromQuery"
         - $ref: "#/components/parameters/ToQuery"
         - $ref: "#/components/parameters/ReportStatus"
+        - $ref: "#/components/parameters/ReportAction"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -961,6 +962,7 @@ paths:
         - $ref: "#/components/parameters/FromQuery"
         - $ref: "#/components/parameters/ToQuery"
         - $ref: "#/components/parameters/ReportStatus"
+        - $ref: "#/components/parameters/ReportAction"
       responses:
         "200":
           description: Archivo PDF o XLSX
@@ -1008,6 +1010,11 @@ components:
       name: status
       in: query
       schema: { type: string }
+    ReportAction:
+      name: action
+      in: query
+      description: Acción exacta; solo aplica al informe de auditoría.
+      schema: { type: string, maxLength: 100 }
     Page:
       name: page
       in: query

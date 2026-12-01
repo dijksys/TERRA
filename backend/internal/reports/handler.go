@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,10 +19,11 @@ import (
 type Handler struct {
 	svc      *Service
 	ipSecret string
+	location *time.Location
 }
 
-func NewHandler(svc *Service, ipSecret string) *Handler {
-	return &Handler{svc: svc, ipSecret: ipSecret}
+func NewHandler(svc *Service, ipSecret string, location *time.Location) *Handler {
+	return &Handler{svc: svc, ipSecret: ipSecret, location: location}
 }
 
 func (h *Handler) ip(r *http.Request) string {
@@ -48,7 +50,7 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, apperr.Unauthorized("Sesión no válida."))
 		return
 	}
-	filter, err := parseFilter(r)
+	filter, err := parseFilter(r, h.location)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -67,7 +69,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, apperr.Unauthorized("Sesión no válida."))
 		return
 	}
-	filter, err := parseFilter(r)
+	filter, err := parseFilter(r, h.location)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -87,7 +89,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(file.Data)
 }
 
-func parseFilter(r *http.Request) (Filter, error) {
+func parseFilter(r *http.Request, location *time.Location) (Filter, error) {
 	page, size, _ := httpx.Pagination(r)
 	q := r.URL.Query()
 	filter := Filter{Page: page, Size: size, Status: strings.TrimSpace(q.Get("status")), Action: strings.TrimSpace(q.Get("action"))}
@@ -111,7 +113,7 @@ func parseFilter(r *http.Request) (Filter, error) {
 		}
 		filter.PositionID = &id
 	}
-	from, to, err := httpx.ParseDateRange(q)
+	from, to, err := httpx.ParseDateRange(q, location)
 	if err != nil {
 		return Filter{}, err
 	}

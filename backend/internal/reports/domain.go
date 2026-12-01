@@ -89,12 +89,13 @@ type ExportFile struct {
 }
 
 type tableData struct {
-	title   string
-	scope   string
-	columns []Column
-	rows    []map[string]any
-	total   int
-	summary []Summary
-	period  string
-	area    string
+	title       string
+	scope       string
+	columns     []Column
+	rows        []map[string]any
+	total       int
+	summary     []Summary
+	period      string
+	area        string
+	generatedAt time.Time
 }

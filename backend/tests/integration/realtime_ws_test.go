@@ -418,7 +418,7 @@ func newRealtimeRouter(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, 
 		Org:      organization.NewHandler(nil, cfg.SessionSecret),
 		Drive:    drive.NewHandler(nil, cfg.SessionSecret),
 		Download: downloads.NewHandler(nil, nil, cfg, cfg.SessionSecret),
-		Admin:    admin.NewHandler(nil, cfg.SessionSecret),
+		Admin:    admin.NewHandler(nil, cfg.SessionSecret, cfg.Timezone),
 		Realtime: svc,
 	})
 }

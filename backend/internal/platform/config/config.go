@@ -29,6 +29,7 @@ type Config struct {
 	Worker         Worker
 	Limits         Limits
 	Bootstrap      Bootstrap
+	Timezone       *time.Location
 }
 
 type Google struct {
@@ -81,6 +82,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	timezone, err := time.LoadLocation(env("APP_TIMEZONE", "America/Lima"))
+	if err != nil {
+		return Config{}, fmt.Errorf("APP_TIMEZONE inválida: %w", err)
+	}
 	c := Config{
 		Env:            env("APP_ENV", "development"),
 		PublicURL:      strings.TrimRight(env("APP_PUBLIC_URL", "http://localhost:8080"), "/"),
@@ -127,6 +132,7 @@ func Load() (Config, error) {
 			Username: os.Getenv("BOOTSTRAP_ADMIN_USERNAME"),
 			Password: os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
 		},
+		Timezone: timezone,
 	}
 
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv("TOKEN_ENCRYPTION_KEY")))

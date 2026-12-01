@@ -96,3 +96,8 @@ archivos se realiza desde los trabajos y snapshots.
 | RF-54 | Vista previa y exportación comparten filtros, validación y alcance. | `reports.Service.Preview/Export` |
 | RF-55 | Exportaciones PDF/XLSX con cabeceras de descarga, límite explícito y auditoría `admin.report.exported`. | `reports.buildPDF`, `reports.buildXLSX` |
 | RF-56 | La auditoría operacional conserva allowlist y sanitización; el resumen organizacional es institucional. | `audit.Repository`, `reports.allowedForScope` |
+| RF-57 | Toda exportación exige persistir `admin.report.exported`; si falla la auditoría no se entrega el archivo. | `audit.RecordStrict`, `reports.Service.Export` |
+| RF-58 | Las vistas previas no generan eventos de auditoría. | `reports.Service.Preview` |
+| RF-59 | El moderador solo consulta exportaciones operacionales; las institucionales se excluyen por `metadata.scope`. | `audit.Repository.List` |
+| RF-60 | `APP_TIMEZONE` define los límites de fecha y la hora local de PDF/XLSX. | `config.Timezone`, `httpx.ParseDateRange` |
+| RF-61 | El informe de auditoría admite filtro de acción exacta en vista previa y exportación. | handler/frontend de reportes |

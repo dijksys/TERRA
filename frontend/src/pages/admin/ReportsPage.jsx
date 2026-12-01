@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Card,
+  Input,
   CardBody,
   EmptyState,
   Field,
@@ -20,7 +21,7 @@ import DatePicker from '../../components/DatePicker'
 import { isValidDateRange } from '../../utils/date-only'
 import { REPORT_ICONS, STATUS_LABELS, reportValue } from '../../features/reports/reportMeta'
 
-const EMPTY_FILTERS = { areaId: '', positionId: '', from: '', to: '', status: '' }
+const EMPTY_FILTERS = { areaId: '', positionId: '', from: '', to: '', status: '', action: '' }
 const PAGE_SIZE = 25
 
 function scopeLabel(scope) {
@@ -84,6 +85,7 @@ export default function ReportsPage() {
       area_id: applied.areaId,
       position_id: applied.positionId,
       status: applied.status,
+      action: applied.action,
       from: applied.from,
       to: applied.to,
       page,
@@ -101,9 +103,9 @@ export default function ReportsPage() {
     setReportId(id)
     setPage(1)
     setFilterError('')
-    const next = { ...draft, status: '', positionId: '', ...(id === 'audit' ? { areaId: '' } : {}) }
+    const next = { ...draft, status: '', positionId: '', action: '', ...(id === 'audit' ? { areaId: '' } : {}) }
     setDraft(next)
-    setApplied({ ...applied, status: '', positionId: '', ...(id === 'audit' ? { areaId: '' } : {}) })
+    setApplied({ ...applied, status: '', positionId: '', action: '', ...(id === 'audit' ? { areaId: '' } : {}) })
   }
 
   const applyFilters = (event) => {
@@ -128,6 +130,7 @@ export default function ReportsPage() {
     area_id: applied.areaId,
     position_id: applied.positionId,
     status: applied.status,
+    action: applied.action,
     from: applied.from,
     to: applied.to,
     format,
@@ -229,6 +232,17 @@ export default function ReportsPage() {
                   onChange={(value) => setDraft((current) => ({ ...current, to: value }))}
                 />
               </>
+            ) : null}
+            {reportId === 'audit' ? (
+              <Field label="Acción" htmlFor="report-action" hint="Acción exacta, por ejemplo admin.report.exported.">
+                <Input
+                  id="report-action"
+                  value={draft.action}
+                  onChange={(event) => setDraft((current) => ({ ...current, action: event.target.value }))}
+                  maxLength={100}
+                  placeholder="Todas las acciones"
+                />
+              </Field>
             ) : null}
             {showStatus ? (
               <Field label="Estado" htmlFor="report-status">

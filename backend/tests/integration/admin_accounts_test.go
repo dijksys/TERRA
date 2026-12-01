@@ -101,7 +101,7 @@ func newAccountFixture(t *testing.T) *accountFixture {
 	}
 	f.cfg = cfg
 	f.auth = auth.NewService(cfg, auth.NewRepository(pool), f.users, nil, nil, &auth.Turnstile{}, auditRepo)
-	f.adminHandler = admin.NewHandler(adminSvc, "ip-secret")
+	f.adminHandler = admin.NewHandler(adminSvc, "ip-secret", time.UTC)
 	f.userHandler = users.NewHandler(users.NewService(f.users, orgRepo, auditRepo), "ip-secret")
 	return f
 }

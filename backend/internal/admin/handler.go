@@ -3,6 +3,7 @@ package admin
 import (
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -19,10 +20,11 @@ import (
 type Handler struct {
 	svc      *Service
 	ipSecret string
+	location *time.Location
 }
 
-func NewHandler(svc *Service, ipSecret string) *Handler {
-	return &Handler{svc: svc, ipSecret: ipSecret}
+func NewHandler(svc *Service, ipSecret string, location *time.Location) *Handler {
+	return &Handler{svc: svc, ipSecret: ipSecret, location: location}
 }
 
 func (h *Handler) ip(r *http.Request) string {
@@ -190,7 +192,7 @@ func (h *Handler) AuditEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		f.ActorID = &id
 	}
-	from, toExclusive, err := httpx.ParseDateRange(q)
+	from, toExclusive, err := httpx.ParseDateRange(q, h.location)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

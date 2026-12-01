@@ -35,21 +35,30 @@ type execer interface {
 }
 
 func (r *Repository) Record(ctx context.Context, ev Event) {
-	_ = r.record(ctx, r.pool, ev)
+	_ = r.recordWith(ctx, r.pool, ev, false)
+}
+
+// RecordStrict registra el evento y devuelve cualquier fallo de serialización o
+// persistencia. Se usa en operaciones que no deben completarse sin trazabilidad.
+func (r *Repository) RecordStrict(ctx context.Context, ev Event) error {
+	return r.recordWith(ctx, r.pool, ev, true)
 }
 
 // RecordTx registra el evento dentro de la transacción indicada.
 func (r *Repository) RecordTx(ctx context.Context, tx pgx.Tx, ev Event) error {
-	return r.record(ctx, tx, ev)
+	return r.recordWith(ctx, tx, ev, false)
 }
 
-func (r *Repository) record(ctx context.Context, ex execer, ev Event) error {
+func (r *Repository) recordWith(ctx context.Context, ex execer, ev Event, strict bool) error {
 	meta := ev.Metadata
 	if meta == nil {
 		meta = map[string]any{}
 	}
 	raw, err := json.Marshal(meta)
 	if err != nil {
+		if strict {
+			return err
+		}
 		raw = []byte("{}")
 	}
 	_, err = ex.Exec(ctx, `INSERT INTO audit_events
@@ -122,6 +131,7 @@ func (r *Repository) List(ctx context.Context, f ListFilter) ([]Event, int, erro
 		}
 		where += " AND a.action IN (" + strings.Join(placeholders, ",") + ")"
 		where += " AND (a.action <> 'admin.user.updated' OR a.metadata_json->>'kind' = 'worker')"
+		where += " AND (a.action <> 'admin.report.exported' OR a.metadata_json->>'scope' = 'operational')"
 	}
 	if f.Action != "" {
 		args = append(args, f.Action)

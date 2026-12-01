@@ -1,6 +1,8 @@
 import { formatBytes, formatDate, USER_STATUS } from '../../utils/format'
 
 const SCOPE_LABELS = {
+  institutional: 'Institucional',
+  operational: 'Operacional',
   my_drive_full: 'Mi unidad completa',
   selected_folders: 'Carpetas seleccionadas',
   selected_items: 'Archivos y carpetas seleccionados',
@@ -38,6 +40,7 @@ const IDENTIFIER_KEYS = new Set([
 ])
 
 const SIZE_KEYS = new Set(['size_bytes', 'total_bytes', 'downloaded_bytes'])
+const FORMAT_LABELS = { pdf: 'PDF', xlsx: 'Excel (XLSX)' }
 
 export function humanizeAuditKey(key) {
   const text = String(key || '')
@@ -103,7 +106,8 @@ export function auditEventResult(event) {
 export function formatAuditValue(key, value) {
   if (value === null || value === undefined) return 'No disponible'
   if (typeof value === 'boolean') return value ? 'Sí' : 'No'
-  if (key === 'scope_type') return formatAuditScope(value)
+  if (key === 'scope_type' || key === 'scope') return formatAuditScope(value)
+  if (key === 'format') return FORMAT_LABELS[String(value).toLowerCase()] || String(value).toUpperCase()
   if (key === 'role' || key === 'roles') return formatAuditRole(value)
   if (key === 'status' || key === 'previous_status') return formatAuditStatus(value)
   if (key === 'reason') return formatAuditReason(value)

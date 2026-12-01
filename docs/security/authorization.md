@@ -73,7 +73,9 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
   `admin.user.updated` (solo `metadata.kind=worker`), `user.profile.updated`,
   `drive.connected`, `drive.disconnected`, `download_job.created`,
   `download_job.cancel_requested`, `download_job.retried`, `policy.accepted` y
-  `admin.report.exported` con metadatos operativos acotados.
+  `admin.report.exported` con metadatos operativos acotados. Las exportaciones
+  institucionales se excluyen del alcance operacional mediante
+  `metadata.scope='operational'`; la ausencia del metadato también se excluye.
 - Los metadatos operacionales se sanean por acción. Nunca se exponen IPHash, correos,
   claves de idempotencia, secretos ni contenido documental.
 - El COUNT, los filtros y la paginación se calculan con las mismas restricciones de alcance.
@@ -81,6 +83,16 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 - Las altas y cambios de áreas/cargos registran `area.*` y `position.*` con sus
   responsabilidades antes/después en la misma transacción; la auditoría operacional
   no incorpora estos eventos si no están en su allowlist.
+
+## Exportaciones de reportes
+
+- La vista previa de un informe no genera eventos de auditoría.
+- PDF y XLSX generan obligatoriamente `admin.report.exported`; la exportación falla si el
+  evento no puede persistirse.
+- El evento registra actor, informe, formato, alcance, periodo, área, cantidad de registros
+  y hash de IP, sin contenido documental ni credenciales.
+- `admin` y `read_only` consultan exportaciones institucionales y operacionales desde la
+  auditoría completa; `moderator` solo ve exportaciones con `scope=operational`.
 
 ## Reglas por recurso
 

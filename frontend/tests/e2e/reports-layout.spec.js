@@ -105,6 +105,17 @@ test('Reportes presenta catálogo, filtros, resultados y exportaciones', async (
   expect((await xlsxDownload).suggestedFilename()).toBe('terra-workers.xlsx')
 })
 
+test('filtra la auditoría por acción y conserva el filtro en las descargas', async ({ page }) => {
+  const state = await mockReports(page)
+  await page.goto('/app/admin/reports')
+  await page.getByRole('button', { name: /Auditoría institucional/ }).click()
+  await page.getByLabel('Acción').fill('admin.report.exported')
+  await page.getByRole('button', { name: 'Aplicar' }).click()
+  await expect.poll(() => state.lastPreview()).toContain('action=admin.report.exported')
+  await expect(page.getByRole('link', { name: 'Descargar PDF' })).toHaveAttribute('href', /action=admin.report.exported/)
+  await expect(page.getByRole('link', { name: 'Exportar Excel' })).toHaveAttribute('href', /action=admin.report.exported/)
+})
+
 test('Reportes se adapta a móvil y True Black sin overflow', async ({ page }) => {
   await mockReports(page)
   await page.setViewportSize({ width: 390, height: 844 })

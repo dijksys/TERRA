@@ -11,6 +11,10 @@ import (
 )
 
 func buildPDF(table *tableData) ([]byte, error) {
+	return buildPDFDocument(table, true)
+}
+
+func buildPDFDocument(table *tableData, compress bool) ([]byte, error) {
 	size := document.A4
 	if len(table.columns) > 6 {
 		size = document.A4.Landscape()
@@ -22,6 +26,9 @@ func buildPDF(table *tableData) ([]byte, error) {
 		gpdf.WithMetadata(document.DocumentMetadata{
 			Title: "TERRA · " + table.title, Author: "TERRA",
 			Subject: "Informe institucional", Creator: "TERRA",
+		}),
+		gpdf.WithWriterSetup(func(writer *pdf.Writer) {
+			writer.SetCompression(compress)
 		}),
 	)
 
@@ -62,7 +69,7 @@ func buildPDF(table *tableData) ([]byte, error) {
 			col.Spacer(document.Mm(2))
 			col.Text("Periodo: "+table.period, template.FontSize(9))
 			col.Text("Área: "+table.area+" · Alcance: "+table.scope, template.FontSize(9))
-			col.Text("Generado: "+time.Now().Format("02/01/2006 15:04"), template.FontSize(9), template.TextColor(pdf.Gray(0.45)))
+			col.Text("Generado: "+table.generatedAt.Format("02/01/2006 15:04"), template.FontSize(9), template.TextColor(pdf.Gray(0.45)))
 			col.Spacer(document.Mm(5))
 		})
 	})

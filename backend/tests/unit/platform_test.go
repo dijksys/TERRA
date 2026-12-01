@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"terra/internal/auth"
 	"terra/internal/downloads"
@@ -108,18 +109,24 @@ func TestDomainConstantsAndExports(t *testing.T) {
 }
 
 func TestDateRangeFilterUsesExclusiveNextDay(t *testing.T) {
-	from, to, err := httpx.ParseDateRange(url.Values{"from": {"2026-11-10"}, "to": {"2026-11-10"}})
+	location, err := time.LoadLocation("America/Lima")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to, err := httpx.ParseDateRange(url.Values{"from": {"2026-11-10"}, "to": {"2026-11-10"}}, location)
 	if err != nil || from == nil || to == nil {
 		t.Fatalf("rango válido: %v", err)
 	}
-	if from.Format("2006-01-02") != "2026-11-10" || to.Format("2006-01-02") != "2026-11-11" {
-		t.Fatalf("límites: from=%s to=%s", from, to)
+	wantFrom := time.Date(2026, 11, 10, 0, 0, 0, 0, location)
+	wantTo := time.Date(2026, 11, 11, 0, 0, 0, 0, location)
+	if !from.Equal(wantFrom) || !to.Equal(wantTo) {
+		t.Fatalf("límites Lima: from=%s to=%s", from, to)
 	}
-	if _, _, err := httpx.ParseDateRange(url.Values{"from": {"2026-11-11"}, "to": {"2026-11-10"}}); err == nil {
+	if _, _, err := httpx.ParseDateRange(url.Values{"from": {"2026-11-11"}, "to": {"2026-11-10"}}, location); err == nil {
 		t.Fatal("un rango invertido debe rechazarse")
 	}
 	for _, value := range []string{"2025-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "10/11/2026"} {
-		if _, _, err := httpx.ParseDateRange(url.Values{"from": {value}}); err == nil {
+		if _, _, err := httpx.ParseDateRange(url.Values{"from": {value}}, location); err == nil {
 			t.Fatalf("fecha inválida aceptada: %s", value)
 		}
 	}

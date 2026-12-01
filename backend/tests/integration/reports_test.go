@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,8 +21,12 @@ import (
 
 func newReportsHandler(t *testing.T, f *accountFixture) *reports.Handler {
 	t.Helper()
-	svc := reports.NewService(reports.NewRepository(f.pool), organization.NewRepository(f.pool), audit.NewRepository(f.pool))
-	return reports.NewHandler(svc, "ip-secret")
+	location, err := time.LoadLocation("America/Lima")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := reports.NewService(reports.NewRepository(f.pool), organization.NewRepository(f.pool), audit.NewRepository(f.pool), location)
+	return reports.NewHandler(svc, "ip-secret", location)
 }
 
 func seedReportData(t *testing.T, f *accountFixture) uuid.UUID {
@@ -222,5 +227,99 @@ func TestReportsExportsPDFXLSXAndAudit(t *testing.T) {
 	}
 	if recorded != 2 {
 		t.Fatalf("exportaciones auditadas=%d, se esperaban 2", recorded)
+	}
+
+	auditRepo := audit.NewRepository(f.pool)
+	operational, operationalTotal, err := auditRepo.List(context.Background(), audit.ListFilter{
+		Action: "admin.report.exported", Scope: audit.ScopeOperational, Page: 1, Size: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if operationalTotal != 1 || len(operational) != 1 || operational[0].Metadata["scope"] != reports.ScopeOperational {
+		t.Fatalf("auditoría operacional de exportaciones: total=%d data=%+v", operationalTotal, operational)
+	}
+	full, fullTotal, err := auditRepo.List(context.Background(), audit.ListFilter{
+		Action: "admin.report.exported", Scope: audit.ScopeFull, Page: 1, Size: 100,
+	})
+	if err != nil || fullTotal != 3 || len(full) != 3 {
+		t.Fatalf("auditoría completa de exportaciones: total=%d err=%v", fullTotal, err)
+	}
+	if _, leaked := full[0].Metadata["refresh_token"]; leaked {
+		t.Fatal("la auditoría de exportación expuso credenciales")
+	}
+}
+
+func TestReportsExportRequiresAuditPersistence(t *testing.T) {
+	f := newAccountFixture(t)
+	seedReportData(t, f)
+	h := newReportsHandler(t, f)
+	if err := audit.NewRepository(f.pool).RecordStrict(context.Background(), audit.Event{
+		Action: "admin.report.exported", TargetType: "report",
+		Metadata: map[string]any{"invalid": make(chan int)},
+	}); err == nil {
+		t.Fatal("RecordStrict aceptó metadatos no serializables")
+	}
+	if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events RENAME TO audit_events_report_backup`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events_report_backup RENAME TO audit_events`); err != nil {
+			t.Fatalf("restaurar audit_events: %v", err)
+		}
+	}()
+
+	rec := f.serve(t, http.HandlerFunc(h.Export), f.adminID, http.MethodGet,
+		"/api/v1/admin/reports/workers/export?format=pdf", "", map[string]string{"report": "workers"})
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d, se esperaba 500 si falla la auditoría", rec.Code)
+	}
+	if strings.HasPrefix(rec.Body.String(), "%PDF") {
+		t.Fatal("se entregó el PDF aunque falló la auditoría")
+	}
+
+}
+
+func TestReportsDateRangeUsesBusinessTimezone(t *testing.T) {
+	f := newAccountFixture(t)
+	worker2 := seedReportData(t, f)
+	worker3 := helpers.SeedUser(t, f.pool, f.areaID, f.positionID, "active")
+	worker4 := helpers.SeedUser(t, f.pool, f.areaID, f.positionID, "active")
+	h := newReportsHandler(t, f)
+	ctx := context.Background()
+	for id, createdAt := range map[uuid.UUID]string{
+		f.workerID: "2026-12-01T04:59:59Z", // 30/11 23:59:59 en America/Lima
+		worker2:    "2026-12-01T05:00:00Z", // 01/12 00:00:00 en America/Lima
+		worker3:    "2026-12-02T04:59:59Z", // 01/12 23:59:59 en America/Lima
+		worker4:    "2026-12-02T05:00:00Z", // 02/12 00:00:00 en America/Lima
+	} {
+		if _, err := f.pool.Exec(ctx, `UPDATE users SET created_at=$2::timestamptz WHERE id=$1`, id, createdAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := func(query string) (int, map[string]any) {
+		rec := f.serve(t, http.HandlerFunc(h.Preview), f.adminID, http.MethodGet,
+			"/api/v1/admin/reports/workers/preview?"+query, "", map[string]string{"report": "workers"})
+		if rec.Code != http.StatusOK {
+			return rec.Code, nil
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		return rec.Code, payload
+	}
+
+	status, decemberFirst := preview("from=2026-12-01&to=2026-12-01")
+	if status != http.StatusOK || int(decemberFirst["pagination"].(map[string]any)["total"].(float64)) != 2 {
+		t.Fatalf("día completo Lima: status=%d payload=%v", status, decemberFirst)
+	}
+	status, previousDay := preview("from=2026-11-30&to=2026-11-30")
+	if status != http.StatusOK || int(previousDay["pagination"].(map[string]any)["total"].(float64)) != 1 {
+		t.Fatalf("día anterior Lima: status=%d payload=%v", status, previousDay)
+	}
+	status, rangeDecember := preview("from=2026-12-01&to=2026-12-02")
+	if status != http.StatusOK || int(rangeDecember["pagination"].(map[string]any)["total"].(float64)) != 3 {
+		t.Fatalf("rango Lima: status=%d payload=%v", status, rangeDecember)
 	}
 }

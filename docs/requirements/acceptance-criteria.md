@@ -73,7 +73,10 @@
 - [x] PDF institucional A4, cabecera/pie, tabla multipágina y numeración.
 - [x] XLSX con hojas Resumen/Datos, filtros, panel congelado y formatos.
 - [x] Límite explícito de 20 000 filas, sin truncamiento silencioso.
-- [x] Exportaciones auditadas como `admin.report.exported`.
+- [x] Exportaciones auditadas obligatoriamente como `admin.report.exported`; sin auditoría no hay archivo.
+- [x] Vistas previas sin eventos de auditoría.
+- [x] Moderador solo ve exportaciones operacionales; admin/solo lectura ven ambas.
+- [x] Filtros de fecha y generación documental usan `APP_TIMEZONE` (America/Lima).
 - [x] Navegación y ruta protegidas por permisos; responsive y True Black.
 - [x] Pruebas backend de alcance, filtros, cabeceras y generación de archivos.
 - [x] Pruebas frontend de catálogo, filtros, exportaciones y estados.

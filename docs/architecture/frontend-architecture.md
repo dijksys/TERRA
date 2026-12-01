@@ -227,7 +227,10 @@ filtros de área, cargo, fechas y estado, resumen, tabla paginada y enlaces aute
 exportación PDF/XLSX. Los enlaces reutilizan `/api/v1/admin/reports/{report}/export` y los
 mismos filtros aplicados en la vista previa; no se usa Blob ni una infraestructura paralela.
 El catálogo que recibe el frontend ya está filtrado por alcance; la UI no decide entre
-auditoría completa y operacional ni puede elevar el alcance con parámetros.
+auditoría completa y operacional ni puede elevar el alcance con parámetros. El informe de
+auditoría admite un filtro de acción exacta que se conserva en vista previa y exportación.
+El catálogo visual de auditoría reconoce `admin.report.exported` y traduce formato, alcance,
+periodo, área y cantidad de registros.
 
 ## Autorización de UI
 

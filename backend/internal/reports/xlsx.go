@@ -2,6 +2,7 @@ package reports
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/xuri/excelize/v2"
@@ -10,13 +11,17 @@ import (
 func buildXLSX(id string, table *tableData) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
-	_ = f.SetDocProps(&excelize.DocProperties{
+	if err := f.SetDocProps(&excelize.DocProperties{
 		Title: "TERRA · " + table.title, Subject: "Informe institucional",
 		Creator: "TERRA", Description: "Generado por el módulo de reportes de TERRA",
-	})
+	}); err != nil {
+		return nil, err
+	}
 
 	const summarySheet = "Resumen"
-	_ = f.SetSheetName("Sheet1", summarySheet)
+	if err := f.SetSheetName("Sheet1", summarySheet); err != nil {
+		return nil, err
+	}
 	if _, err := f.NewSheet("Datos"); err != nil {
 		return nil, err
 	}
@@ -46,29 +51,55 @@ func buildXLSX(id string, table *tableData) ([]byte, error) {
 		return nil, err
 	}
 
-	_ = f.SetCellStr(summarySheet, "A1", "TERRA · "+table.title)
-	_ = f.SetCellStyle(summarySheet, "A1", "A1", titleStyle)
-	_ = f.SetCellStr(summarySheet, "A2", "Alcance: "+table.scope)
-	_ = f.SetCellStr(summarySheet, "A3", "Periodo: "+table.period)
-	_ = f.SetCellStr(summarySheet, "A4", "Área: "+table.area)
-	_ = f.SetCellStr(summarySheet, "A5", "Generado: "+time.Now().Format("02/01/2006 15:04"))
-	_ = f.SetCellStr(summarySheet, "A7", "Resumen")
-	_ = f.SetCellStyle(summarySheet, "A7", "A7", headerStyle)
-	_ = f.SetCellStr(summarySheet, "A8", "Indicador")
-	_ = f.SetCellStr(summarySheet, "B8", "Valor")
-	_ = f.SetCellStyle(summarySheet, "A8", "B8", headerStyle)
+	summaryCells := []struct {
+		cell  string
+		value string
+		style int
+	}{
+		{"A1", "TERRA · " + table.title, titleStyle},
+		{"A2", "Alcance: " + table.scope, 0},
+		{"A3", "Periodo: " + table.period, 0},
+		{"A4", "Área: " + table.area, 0},
+		{"A5", "Generado: " + table.generatedAt.Format("02/01/2006 15:04"), 0},
+		{"A7", "Resumen", headerStyle},
+		{"A8", "Indicador", headerStyle},
+		{"B8", "Valor", headerStyle},
+	}
+	for _, cell := range summaryCells {
+		if err := f.SetCellStr(summarySheet, cell.cell, cell.value); err != nil {
+			return nil, err
+		}
+		if cell.style > 0 {
+			if err := f.SetCellStyle(summarySheet, cell.cell, cell.cell, cell.style); err != nil {
+				return nil, err
+			}
+		}
+	}
 	for index, item := range table.summary {
 		row := 9 + index
-		_ = f.SetCellStr(summarySheet, fmt.Sprintf("A%d", row), item.Label)
-		_ = f.SetCellStr(summarySheet, fmt.Sprintf("B%d", row), item.Value)
+		if err := f.SetCellStr(summarySheet, "A"+strconv.Itoa(row), item.Label); err != nil {
+			return nil, err
+		}
+		if err := f.SetCellStr(summarySheet, "B"+strconv.Itoa(row), item.Value); err != nil {
+			return nil, err
+		}
 	}
-	_ = f.SetColWidth(summarySheet, "A", "A", 46)
-	_ = f.SetColWidth(summarySheet, "B", "B", 30)
+	if err := f.SetColWidth(summarySheet, "A", "A", 46); err != nil {
+		return nil, err
+	}
+	if err := f.SetColWidth(summarySheet, "B", "B", 30); err != nil {
+		return nil, err
+	}
 
 	const dataSheet = "Datos"
 	for index, column := range table.columns {
-		cell, _ := excelize.CoordinatesToCellName(index+1, 1)
-		_ = f.SetCellStr(dataSheet, cell, column.Label)
+		cell, err := excelize.CoordinatesToCellName(index+1, 1)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.SetCellStr(dataSheet, cell, column.Label); err != nil {
+			return nil, err
+		}
 		width := 18.0
 		switch column.Type {
 		case "datetime":
@@ -76,20 +107,41 @@ func buildXLSX(id string, table *tableData) ([]byte, error) {
 		case "bytes", "int":
 			width = 14
 		}
-		colName, _ := excelize.ColumnNumberToName(index + 1)
-		_ = f.SetColWidth(dataSheet, colName, colName, width)
+		colName, err := excelize.ColumnNumberToName(index + 1)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.SetColWidth(dataSheet, colName, colName, width); err != nil {
+			return nil, err
+		}
 	}
-	lastCell, _ := excelize.CoordinatesToCellName(len(table.columns), 1)
-	_ = f.SetCellStyle(dataSheet, "A1", lastCell, headerStyle)
-	_ = f.SetPanes(dataSheet, &excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"})
+	lastHeaderCell, err := excelize.CoordinatesToCellName(len(table.columns), 1)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.SetCellStyle(dataSheet, "A1", lastHeaderCell, headerStyle); err != nil {
+		return nil, err
+	}
+	if err := f.SetPanes(dataSheet, &excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
+		return nil, err
+	}
 	if len(table.columns) > 0 && table.total > 0 {
-		_ = f.AutoFilter(dataSheet, "A1:"+lastCell, []excelize.AutoFilterOptions{})
+		lastDataCell, err := excelize.CoordinatesToCellName(len(table.columns), len(table.rows)+1)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.AutoFilter(dataSheet, "A1:"+lastDataCell, []excelize.AutoFilterOptions{}); err != nil {
+			return nil, err
+		}
 	}
 
 	for rowIndex, row := range table.rows {
 		rowNumber := rowIndex + 2
 		for colIndex, column := range table.columns {
-			cell, _ := excelize.CoordinatesToCellName(colIndex+1, rowNumber)
+			cell, err := excelize.CoordinatesToCellName(colIndex+1, rowNumber)
+			if err != nil {
+				return nil, err
+			}
 			if err := setExcelCell(f, dataSheet, cell, column.Type, row[column.Key], dateStyle, dateTimeStyle, numberStyle); err != nil {
 				return nil, err
 			}
