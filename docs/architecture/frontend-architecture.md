@@ -211,6 +211,15 @@ El detalle de trabajos enlaza directamente a `/api/v1/files/{stored_file_id}/con
 El navegador aplica `Content-Disposition` y gestiona la transferencia; el frontend no usa
 `fetch`, Blob ni ObjectURL. Sin `stored_file_id` se muestra `No disponible`.
 
+## Manifiesto y enlaces originales
+
+El detalle del trabajo muestra `Abrir en Google Drive` solo cuando
+`source_web_view_link` existe. El enlace abre en una pestaña nueva con
+`noopener noreferrer` y no realiza peticiones desde la SPA. La descarga local
+`/api/v1/files/{stored_file_id}/content` es independiente. Las acciones CSV y PDF
+del trabajo enlazan directamente a
+`/api/v1/download-jobs/{id}/items/export?format=...`, sin Blob ni ObjectURL.
+
 ## Tiempo real
 
 `RealtimeProvider` mantiene una única conexión WebSocket por sesión. Los componentes se

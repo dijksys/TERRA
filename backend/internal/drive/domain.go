@@ -3,6 +3,8 @@
 package drive
 
 import (
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,6 +147,24 @@ func ExportExtension(exportMime string) string {
 
 // SupportsExport indica si el tipo nativo tiene una estrategia de exportación.
 func SupportsExport(source string) bool { return len(exportFormats[source]) > 0 }
+
+// ValidWebViewLink valida un enlace original sin modificar su valor. Solo se
+// aceptan URLs HTTPS absolutas de dominios google.com, sin credenciales.
+func ValidWebViewLink(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", false
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
+		return "", false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "google.com" && !strings.HasSuffix(host, ".google.com") {
+		return "", false
+	}
+	return raw, true
+}
 
 func IsNative(mime string) bool {
 	switch mime {

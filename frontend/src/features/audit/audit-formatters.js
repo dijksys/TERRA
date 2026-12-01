@@ -40,7 +40,7 @@ const IDENTIFIER_KEYS = new Set([
 ])
 
 const SIZE_KEYS = new Set(['size_bytes', 'total_bytes', 'downloaded_bytes'])
-const FORMAT_LABELS = { pdf: 'PDF', xlsx: 'Excel (XLSX)' }
+const FORMAT_LABELS = { csv: 'CSV', pdf: 'PDF', xlsx: 'Excel (XLSX)' }
 
 export function humanizeAuditKey(key) {
   const text = String(key || '')

@@ -144,8 +144,18 @@ const operationalReportExportEvent = {
   created_at: '2026-11-07T18:35:00Z',
 }
 
-const allEvents = [operatorEvent, workerUpdatedEvent, downloadEvent, driveEvent, fileEvent, unknownEvent, reportExportEvent]
-const operationalEvents = [workerUpdatedEvent, downloadEvent, driveEvent, operationalReportExportEvent]
+const manifestExportEvent = {
+  id: 9,
+  action: 'download_job.items.exported',
+  actor_name: 'Tra Bajador',
+  target_type: 'download_job',
+  target_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  metadata: { job_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', format: 'csv', records: 12, links_available: 10 },
+  created_at: '2026-11-07T18:40:00Z',
+}
+
+const allEvents = [operatorEvent, workerUpdatedEvent, downloadEvent, driveEvent, fileEvent, unknownEvent, reportExportEvent, manifestExportEvent]
+const operationalEvents = [workerUpdatedEvent, downloadEvent, driveEvent, operationalReportExportEvent, manifestExportEvent]
 
 async function mockAudit(page, role, events) {
   await page.route('**/api/v1/**', (route) => {
@@ -420,6 +430,7 @@ test('presenta las exportaciones de reportes con formato, alcance y sin secretos
   await mockAudit(page, 'admin', allEvents)
   await page.goto('/app/admin/audit')
   await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible()
+  await expect(page.getByText('Manifiesto de trabajo exportado')).toBeVisible()
 
   let dialog = await openDetail(page, 'Reporte exportado')
   await expect(dialog.getByText('Reportes').first()).toBeVisible()
@@ -434,6 +445,7 @@ test('presenta las exportaciones de reportes con formato, alcance y sin secretos
   await mockAudit(page, 'moderator', operationalEvents)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible()
+  await expect(page.getByText('Manifiesto de trabajo exportado')).toBeVisible()
   dialog = await openDetail(page, 'Reporte exportado')
   await expect(dialog.getByText('Excel (XLSX)', { exact: true })).toBeVisible()
   await expect(dialog.getByText('Operacional', { exact: true })).toBeVisible()

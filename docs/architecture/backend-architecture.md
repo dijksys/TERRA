@@ -110,6 +110,20 @@ El límite de 20 000 filas mantiene la generación XLSX en memoria con Excelize.
 referencia `BenchmarkBuildXLSXMaxRows` mide aproximadamente 0,35 s y 110 MB en el entorno
 local; no se aumenta el límite ni se introduce streaming sin una necesidad medida superior.
 
+## Enlaces originales y manifiestos
+
+`drive_nodes.web_view_link` conserva el enlace devuelto por Google en `webViewLink`; solo se
+persisten URLs HTTPS de dominios `*.google.com`, sin credenciales y sin reconstruirlas. En el
+escaneo, el worker copia ese valor validado a `download_items.source_web_view_link`, que actúa
+como snapshot histórico del trabajo. La repetición del escaneo no sobrescribe un enlace ya
+guardado y solo completa valores nulos.
+
+`GET /api/v1/download-jobs/{id}/items/export?format=csv|pdf` genera el manifiesto completo sin
+depender de la paginación ni del filtro de la interfaz. CSV usa `encoding/csv` con BOM UTF-8 y
+neutraliza fórmulas en nombres; PDF usa gpdf con anotaciones `/Link` y acciones `/URI` reales.
+La exportación se audita obligatoriamente como `download_job.items.exported` mediante
+`RecordStrict`; si falla la auditoría no se entrega el archivo.
+
 ## Worker
 
 - Procesa un trabajo a la vez; dentro usa un pool acotado por `WORKER_CONCURRENCY`.
@@ -118,6 +132,8 @@ local; no se aumenta el límite ni se introduce streaming sin una necesidad medi
 - La cancelación se detecta en el heartbeat y aborta `context` (incluye transferencia).
 - Los errores se clasifican en transitorios, permanentes y reautenticación.
 - Un lease perdido no modifica el trabajo; el nuevo propietario continúa.
+- Cada elemento conserva el `webViewLink` observado durante el escaneo, incluido si luego se
+  omite o falla; nunca se reconstruye a partir del identificador.
 
 ## Configuración
 

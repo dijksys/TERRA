@@ -30,6 +30,16 @@ describe('catálogo de auditoría de reportes', () => {
     expect(formatAuditValue('scope', 'operational')).toBe('Operacional')
   })
 
+  it('reconoce la exportación del manifiesto de un trabajo', () => {
+    const definition = AUDIT_ACTIONS['download_job.items.exported']
+    expect(definition.title).toBe('Manifiesto de trabajo exportado')
+    expect(definition.category).toBe('jobs')
+    expect(definition.fields).toEqual(['job_id', 'format', 'records', 'links_available'])
+    expect(formatAuditValue('format', 'csv')).toBe('CSV')
+    expect(AUDIT_FIELD_LABELS.links_available).toBe('Enlaces disponibles')
+    expect(getTargetLabel('download_job')).toBe('Trabajo de descarga')
+  })
+
   it('etiqueta el objetivo report y conserva la sanitización', () => {
     expect(getTargetLabel('report')).toBe('Reporte')
     expect(TARGET_LABELS.report).toBe('Reporte')

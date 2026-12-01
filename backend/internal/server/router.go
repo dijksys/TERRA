@@ -117,6 +117,7 @@ func New(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, h Handlers) ht
 	mux.Handle("GET /api/v1/download-jobs", requireAuth(requireActive(limited(jobReadLimiter, "jobs")(http.HandlerFunc(h.Download.List)))))
 	mux.Handle("GET /api/v1/download-jobs/{id}", requireAuth(requireActive(limited(jobReadLimiter, "jobs")(http.HandlerFunc(h.Download.Get)))))
 	mux.Handle("GET /api/v1/download-jobs/{id}/items", requireAuth(requireActive(limited(jobReadLimiter, "jobs")(http.HandlerFunc(h.Download.Items)))))
+	mux.Handle("GET /api/v1/download-jobs/{id}/items/export", requireAuth(requireActive(limited(jobReadLimiter, "jobs")(http.HandlerFunc(h.Download.ExportItems)))))
 	mux.Handle("POST /api/v1/download-jobs/{id}/cancel", requireAuth(requireActive(limited(jobReadLimiter, "jobs")(http.HandlerFunc(h.Download.Cancel)))))
 	mux.Handle("GET /api/v1/files/{id}/content", requireAuth(requireActive(limited(fileReadLimiter, "files")(http.HandlerFunc(h.Download.FileContent)))))
 

@@ -177,6 +177,10 @@ func (r *Repository) UpsertNode(ctx context.Context, connectionID uuid.UUID, f R
 }
 
 func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID uuid.UUID, f RemoteFile) (uuid.UUID, error) {
+	webViewLink := ""
+	if valid, ok := ValidWebViewLink(f.WebViewLink); ok {
+		webViewLink = valid
+	}
 	var id uuid.UUID
 	err := ex.QueryRow(ctx, `INSERT INTO drive_nodes
 		(id, drive_connection_id, google_file_id, name, mime_type, size_bytes, created_time, modified_time,
@@ -195,7 +199,7 @@ func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID
 		RETURNING id`,
 		uuid.New(), connectionID, f.ID, f.Name, f.MimeType, nullableSize(f.Size),
 		nullableTime(f.CreatedTime), nullableTime(f.ModifiedTime), nullableText(f.MD5),
-		nullableText(f.WebViewLink), nullableText(f.Description), f.Starred, f.Shared,
+		nullableText(webViewLink), nullableText(f.Description), f.Starred, f.Shared,
 		f.CanDownload, f.Trashed, f.IsShortcut, nullableText(f.ShortcutTarget),
 		nullableText(f.ShortcutTargetMime), nullableText(f.RevisionID)).Scan(&id)
 	return id, err
@@ -269,6 +273,7 @@ type Node struct {
 	SizeBytes      *int64
 	ModifiedTime   *time.Time
 	MD5Checksum    string
+	WebViewLink    string
 	CanDownload    bool
 	IsShortcut     bool
 	ShortcutTarget string
@@ -277,10 +282,10 @@ type Node struct {
 func (r *Repository) GetNode(ctx context.Context, connectionID uuid.UUID, googleID string) (*Node, error) {
 	var n Node
 	err := r.pool.QueryRow(ctx, `SELECT id, google_file_id, name, mime_type, size_bytes, modified_time,
-		COALESCE(md5_checksum,''), can_download, is_shortcut, COALESCE(shortcut_target_id,'')
+		COALESCE(md5_checksum,''), COALESCE(web_view_link,''), can_download, is_shortcut, COALESCE(shortcut_target_id,'')
 		FROM drive_nodes WHERE drive_connection_id=$1 AND google_file_id=$2`, connectionID, googleID).
 		Scan(&n.ID, &n.GoogleFileID, &n.Name, &n.MimeType, &n.SizeBytes, &n.ModifiedTime,
-			&n.MD5Checksum, &n.CanDownload, &n.IsShortcut, &n.ShortcutTarget)
+			&n.MD5Checksum, &n.WebViewLink, &n.CanDownload, &n.IsShortcut, &n.ShortcutTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("Metadatos de Drive no encontrados.")
 	}
@@ -290,10 +295,10 @@ func (r *Repository) GetNode(ctx context.Context, connectionID uuid.UUID, google
 func (r *Repository) NodeByInternalID(ctx context.Context, id uuid.UUID) (*Node, error) {
 	var n Node
 	err := r.pool.QueryRow(ctx, `SELECT id, google_file_id, name, mime_type, size_bytes, modified_time,
-		COALESCE(md5_checksum,''), can_download, is_shortcut, COALESCE(shortcut_target_id,'')
+		COALESCE(md5_checksum,''), COALESCE(web_view_link,''), can_download, is_shortcut, COALESCE(shortcut_target_id,'')
 		FROM drive_nodes WHERE id=$1`, id).
 		Scan(&n.ID, &n.GoogleFileID, &n.Name, &n.MimeType, &n.SizeBytes, &n.ModifiedTime,
-			&n.MD5Checksum, &n.CanDownload, &n.IsShortcut, &n.ShortcutTarget)
+			&n.MD5Checksum, &n.WebViewLink, &n.CanDownload, &n.IsShortcut, &n.ShortcutTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("Elemento de Drive no encontrado.")
 	}

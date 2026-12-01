@@ -76,3 +76,19 @@ func TestFileSelectable(t *testing.T) {
 		t.Fatal("Forms se selecciona mediante su exportación JSON")
 	}
 }
+
+func TestValidWebViewLinkPreservesOriginal(t *testing.T) {
+	original := "https://drive.google.com/file/d/abc_123/view?usp=drivesdk&authuser=0"
+	if got, ok := ValidWebViewLink(original); !ok || got != original {
+		t.Fatalf("se modificó la URL original: %q %v", got, ok)
+	}
+	for _, raw := range []string{
+		"", "http://drive.google.com/file/d/x/view", "https://evil.example/file/d/x/view",
+		"https://user:pass@drive.google.com/file/d/x/view", "javascript:alert(1)",
+		"https://google.com.evil.example/file",
+	} {
+		if _, ok := ValidWebViewLink(raw); ok {
+			t.Fatalf("URL inválida aceptada: %q", raw)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Ban, ChevronDown, Download, RefreshCw, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Ban, ChevronDown, Download, ExternalLink, FileSpreadsheet, FileText, RefreshCw, RotateCcw } from 'lucide-react'
 import { useAuth } from '../app/AuthContext'
 import { PERMISSIONS } from '../features/auth/permissions'
 import { api, queryString } from '../services/api'
@@ -387,26 +387,42 @@ export default function JobDetailPage({ basePath }) {
 
       <Card className="mt-6">
         <CardBody>
-          <div className="mb-4 flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
+          <div className="mb-4 flex flex-col gap-3 @md:flex-row @md:items-center @md:justify-between">
             <h2 className="font-semibold text-slate-900">Elementos</h2>
-            <Select
-              value={itemStatus}
-              onValueChange={(value) => {
-                setItemStatus(value)
-                setPage(1)
-              }}
-              aria-label="Filtrar elementos"
-              className="@md:w-52"
-            >
-              <option value="">Todos</option>
-              <option value="completed">Completados</option>
-              <option value="pending">Pendientes</option>
-              <option value="downloading">Descargando</option>
-              <option value="retrying">Reintentando</option>
-              <option value="skipped">Omitidos</option>
-              <option value="failed">Fallidos</option>
-              <option value="cancelled">Cancelados</option>
-            </Select>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={itemStatus}
+                onValueChange={(value) => {
+                  setItemStatus(value)
+                  setPage(1)
+                }}
+                aria-label="Filtrar elementos"
+                className="@md:w-52"
+              >
+                <option value="">Todos</option>
+                <option value="completed">Completados</option>
+                <option value="pending">Pendientes</option>
+                <option value="downloading">Descargando</option>
+                <option value="retrying">Reintentando</option>
+                <option value="skipped">Omitidos</option>
+                <option value="failed">Fallidos</option>
+                <option value="cancelled">Cancelados</option>
+              </Select>
+              <a
+                href={`/api/v1/download-jobs/${id}/items/export?format=csv`}
+                className="btn-secondary"
+                aria-label="Exportar manifiesto completo en CSV"
+              >
+                <FileSpreadsheet className="h-4 w-4" /> CSV
+              </a>
+              <a
+                href={`/api/v1/download-jobs/${id}/items/export?format=pdf`}
+                className="btn-secondary"
+                aria-label="Exportar manifiesto completo en PDF"
+              >
+                <FileText className="h-4 w-4" /> PDF
+              </a>
+            </div>
           </div>
           {!items ? (
             <LoadingBlock label="Cargando elementos…" />
@@ -454,19 +470,33 @@ export default function JobDetailPage({ basePath }) {
                           )}
                         </td>
                         <td className="whitespace-nowrap text-right">
-                          {item.status === 'completed' && item.stored_file_id && canDownload ? (
-                            <a
-                              href={`/api/v1/files/${item.stored_file_id}/content`}
-                              className="btn-secondary px-3 py-1.5"
-                              aria-label={`Descargar ${item.name}`}
-                            >
-                              <Download className="h-4 w-4" /> Descargar
-                            </a>
-                          ) : item.status === 'completed' && canDownload ? (
-                            <span className="text-xs text-slate-400">No disponible</span>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {item.source_web_view_link ? (
+                              <a
+                                href={item.source_web_view_link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                referrerPolicy="no-referrer"
+                                className="btn-secondary px-3 py-1.5"
+                                aria-label={`Abrir ${item.name} en Google Drive`}
+                              >
+                                <ExternalLink className="h-4 w-4" /> Abrir en Google Drive
+                              </a>
+                            ) : null}
+                            {item.status === 'completed' && item.stored_file_id && canDownload ? (
+                              <a
+                                href={`/api/v1/files/${item.stored_file_id}/content`}
+                                className="btn-secondary px-3 py-1.5"
+                                aria-label={`Descargar ${item.name}`}
+                              >
+                                <Download className="h-4 w-4" /> Descargar
+                              </a>
+                            ) : item.status === 'completed' && canDownload ? (
+                              <span className="text-xs text-slate-400">No disponible</span>
+                            ) : item.source_web_view_link ? null : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}

@@ -126,6 +126,11 @@ export const AUDIT_ACTIONS = {
     [],
     { defaultResult: 'requested' },
   ),
+  'download_job.items.exported': action(
+    'Manifiesto de trabajo exportado', 'jobs',
+    'Generación del manifiesto completo de archivos de un trabajo en CSV o PDF.',
+    ['job_id', 'format', 'records', 'links_available'],
+  ),
   'download_job.retried': action(
     'Trabajo reintentado', 'jobs',
     'Reintento de los elementos fallidos de un trabajo.',
@@ -185,6 +190,7 @@ export const AUDIT_FIELD_LABELS = {
   period: 'Periodo',
   area: 'Área',
   records: 'Registros exportados',
+  links_available: 'Enlaces disponibles',
 }
 
 export const TARGET_LABELS = {

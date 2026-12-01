@@ -101,3 +101,6 @@ archivos se realiza desde los trabajos y snapshots.
 | RF-59 | El moderador solo consulta exportaciones operacionales; las institucionales se excluyen por `metadata.scope`. | `audit.Repository.List` |
 | RF-60 | `APP_TIMEZONE` define los límites de fecha y la hora local de PDF/XLSX. | `config.Timezone`, `httpx.ParseDateRange` |
 | RF-61 | El informe de auditoría admite filtro de acción exacta en vista previa y exportación. | handler/frontend de reportes |
+| RF-62 | Cada elemento conserva el `webViewLink` original validado como snapshot histórico. | migración 0012, worker y `download_items` |
+| RF-63 | El detalle permite abrir el original en Drive y descargar el archivo local de forma independiente. | `JobDetailPage` |
+| RF-64 | Cada trabajo exporta manifiesto completo CSV/PDF con enlaces clicables y auditoría obligatoria. | `downloads/export*`, `download_job.items.exported` |

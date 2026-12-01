@@ -72,7 +72,7 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 - La auditoría operacional usa una allowlist explícita:
   `admin.user.updated` (solo `metadata.kind=worker`), `user.profile.updated`,
   `drive.connected`, `drive.disconnected`, `download_job.created`,
-  `download_job.cancel_requested`, `download_job.retried`, `policy.accepted` y
+  `download_job.cancel_requested`, `download_job.retried`, `download_job.items.exported`, `policy.accepted` y
   `admin.report.exported` con metadatos operativos acotados. Las exportaciones
   institucionales se excluyen del alcance operacional mediante
   `metadata.scope='operational'`; la ausencia del metadato también se excluye.
@@ -83,6 +83,14 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 - Las altas y cambios de áreas/cargos registran `area.*` y `position.*` con sus
   responsabilidades antes/después en la misma transacción; la auditoría operacional
   no incorpora estos eventos si no están en su allowlist.
+
+## Exportaciones de manifiestos
+
+- `download_job.items.exported` se registra obligatoriamente al generar CSV o PDF.
+- Metadatos permitidos: `job_id`, `format`, `records`, `links_available`; nunca URLs,
+  credenciales ni rutas físicas.
+- La exportación reutiliza la política de lectura del trabajo; no se añaden permisos.
+- Si falla la auditoría, el manifiesto no se entrega.
 
 ## Exportaciones de reportes
 

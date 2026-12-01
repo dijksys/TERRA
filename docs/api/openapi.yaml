@@ -367,6 +367,33 @@ paths:
                       data:
                         type: array
                         items: { $ref: "#/components/schemas/Item" }
+  /download-jobs/{id}/items/export:
+    get:
+      tags: [Trabajos]
+      summary: Exporta el manifiesto completo del trabajo
+      description: Incluye todos los elementos, sin depender de la página ni del filtro de estado de la interfaz.
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [csv, pdf] }
+      responses:
+        "200":
+          description: Manifiesto CSV o PDF
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, example: private, no-store }
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { description: Formato inválido o límite de exportación superado }
+        "403": { description: Sin acceso al trabajo }
+        "404": { description: Trabajo no encontrado }
   /download-jobs/{id}/cancel:
     post:
       tags: [Trabajos]
@@ -1375,6 +1402,9 @@ components:
           format: uuid
           nullable: true
           description: Presente solo si existe un archivo completado asociado al elemento; se usa para `/files/{id}/content`.
+        source_web_view_link:
+          type: string
+          description: Enlace HTTPS original de Google Drive capturado durante el escaneo. Puede estar ausente.
         size_bytes: { type: integer, format: int64 }
         sha256: { type: string }
         error_code: { type: string }

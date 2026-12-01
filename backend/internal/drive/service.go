@@ -325,7 +325,7 @@ func (s *Service) Browse(ctx context.Context, ownerID uuid.UUID, parentID, pageT
 		items = append(items, BrowseItem{
 			ID: f.ID, Name: f.Name, MimeType: f.MimeType, Kind: kind,
 			SizeBytes: nullableSize(f.Size), CreatedTime: nullableTime(f.CreatedTime),
-			ModifiedTime: nullableTime(f.ModifiedTime), WebViewLink: f.WebViewLink,
+			ModifiedTime: nullableTime(f.ModifiedTime), WebViewLink: safeWebViewLink(f.WebViewLink),
 			Description: f.Description, Starred: f.Starred, Shared: f.Shared,
 			CanDownload: f.CanDownload, Selectable: f.MimeType == MimeFolder || FileSelectable(f),
 			IsShortcut:       f.IsShortcut,
@@ -333,6 +333,13 @@ func (s *Service) Browse(ctx context.Context, ownerID uuid.UUID, parentID, pageT
 		})
 	}
 	return &BrowseResult{Parent: bc.parent, Path: bc.path, IsRoot: bc.isRoot, Items: items, NextPageToken: next}, nil
+}
+
+func safeWebViewLink(raw string) string {
+	if valid, ok := ValidWebViewLink(raw); ok {
+		return valid
+	}
+	return ""
 }
 
 func (s *Service) BrowseFolders(ctx context.Context, ownerID uuid.UUID, parentID string) (*FolderBrowseResult, error) {

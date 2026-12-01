@@ -357,8 +357,11 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 
 			if child.MimeType == drive.MimeShortcut {
 				name := storage.UniqueName(used[dirKey], child.Name, child.ID)
-				created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemSkipped,
-					nil, "shortcut_reference", "Atajo de Google Drive registrado como referencia; no se duplica su contenido.")
+				created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+					JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemSkipped,
+					ErrorCode: "shortcut_reference", ErrorMessage: "Atajo de Google Drive registrado como referencia; no se duplica su contenido.",
+					SourceWebViewLink: sourceWebViewLink(&child),
+				})
 				if err != nil {
 					return err
 				}
@@ -376,8 +379,11 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 					if child.MimeType == drive.MimeVids {
 						code = "google_vids_out_of_scope"
 					}
-					if _, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemSkipped,
-						nil, code, "Formato nativo no soportado en el alcance del MVP."); err != nil {
+					if _, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+						JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemSkipped,
+						ErrorCode: code, ErrorMessage: "Formato nativo no soportado en el alcance del MVP.",
+						SourceWebViewLink: sourceWebViewLink(&child),
+					}); err != nil {
 						return err
 					}
 					inserted++
@@ -386,8 +392,11 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 				}
 				if !child.CanDownload {
 					name := storage.UniqueName(used[dirKey], withExtension(child.Name, exportMime), child.ID)
-					if _, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemSkipped,
-						nil, "not_downloadable", "Google Drive no permite exportar este documento."); err != nil {
+					if _, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+						JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemSkipped,
+						ErrorCode: "not_downloadable", ErrorMessage: "Google Drive no permite exportar este documento.",
+						SourceWebViewLink: sourceWebViewLink(&child),
+					}); err != nil {
 						return err
 					}
 					inserted++
@@ -396,8 +405,10 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 				}
 				display := withExtension(child.Name, exportMime)
 				name := storage.UniqueName(used[dirKey], display, child.ID)
-				created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemPending,
-					nil, "", "")
+				created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+					JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemPending,
+					SourceWebViewLink: sourceWebViewLink(&child),
+				})
 				if err != nil {
 					return err
 				}
@@ -409,8 +420,11 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 			}
 			if !child.CanDownload {
 				name := storage.UniqueName(used[dirKey], child.Name, child.ID)
-				if _, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemSkipped,
-					nil, "not_downloadable", "Google Drive no permite descargar este archivo."); err != nil {
+				if _, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+					JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemSkipped,
+					ErrorCode: "not_downloadable", ErrorMessage: "Google Drive no permite descargar este archivo.",
+					SourceWebViewLink: sourceWebViewLink(&child),
+				}); err != nil {
 					return err
 				}
 				inserted++
@@ -419,8 +433,10 @@ func (w *Worker) scan(ctx context.Context, job *Job, api *drive.API, jobRoot str
 			}
 			name := storage.UniqueName(used[dirKey], child.Name, child.ID)
 			size := child.Size
-			created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemPending,
-				&size, "", "")
+			created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+				JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemPending,
+				SizeBytes: &size, SourceWebViewLink: sourceWebViewLink(&child),
+			})
 			if err != nil {
 				return err
 			}
@@ -457,21 +473,21 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 	tracker.ItemFound()
 	file, err := api.GetFile(ctx, root.GoogleFileID)
 	if err != nil {
-		return w.skipFileRoot(ctx, job, root, "source_missing", "El archivo ya no existe en Google Drive.")
+		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "El archivo ya no existe en Google Drive.")
 	}
 	if file.Trashed {
-		return w.skipFileRoot(ctx, job, root, "source_missing", "El archivo está en la papelera de Google Drive.")
+		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "El archivo está en la papelera de Google Drive.")
 	}
 	if file.MimeType == drive.MimeFolder || file.IsShortcut {
-		return w.skipFileRoot(ctx, job, root, "invalid_root", "La raíz seleccionada ya no es un archivo descargable.")
+		return w.skipFileRoot(ctx, job, root, nil, "invalid_root", "La raíz seleccionada ya no es un archivo descargable.")
 	}
 
 	chain, err := api.PathToRoot(ctx, root.GoogleFileID)
 	if err != nil {
-		return w.skipFileRoot(ctx, job, root, "source_missing", "No se pudo resolver la ruta del archivo.")
+		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "No se pudo resolver la ruta del archivo.")
 	}
 	if len(chain) == 0 || chain[len(chain)-1].ID != root.GoogleFileID {
-		return w.skipFileRoot(ctx, job, root, "source_missing", "Google Drive no devolvió el archivo esperado.")
+		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "Google Drive no devolvió el archivo esperado.")
 	}
 	for i := 0; i < len(chain)-1; i++ {
 		if rootFolders[chain[i].ID] {
@@ -506,10 +522,10 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 				code = "google_vids_out_of_scope"
 				message = "Google Vids requiere un flujo asíncrono no incluido en esta versión."
 			}
-			return w.skipFileRoot(ctx, job, root, code, message)
+			return w.skipFileRoot(ctx, job, root, file, code, message)
 		}
 		if file.MimeType != drive.MimeForm && !file.CanDownload {
-			return w.skipFileRoot(ctx, job, root, "not_downloadable", "Google Drive no permite exportar este archivo.")
+			return w.skipFileRoot(ctx, job, root, file, "not_downloadable", "Google Drive no permite exportar este archivo.")
 		}
 		display := withExtension(file.Name, exportMime)
 		nodeID, err := w.driveRepo.UpsertNode(ctx, job.DriveConnectionID, *file)
@@ -520,7 +536,10 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 			return 0, err
 		}
 		name := storage.UniqueName(used[dirKey], display, file.ID)
-		created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemPending, nil, "", "")
+		created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+			JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemPending,
+			SourceWebViewLink: sourceWebViewLink(file),
+		})
 		if err != nil {
 			return 0, err
 		}
@@ -531,7 +550,7 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 	}
 
 	if !file.CanDownload {
-		return w.skipFileRoot(ctx, job, root, "not_downloadable", "Google Drive no permite descargar este archivo.")
+		return w.skipFileRoot(ctx, job, root, file, "not_downloadable", "Google Drive no permite descargar este archivo.")
 	}
 	nodeID, err := w.driveRepo.UpsertNode(ctx, job.DriveConnectionID, *file)
 	if err != nil {
@@ -542,7 +561,10 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 	}
 	name := storage.UniqueName(used[dirKey], file.Name, file.ID)
 	size := file.Size
-	created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel, name), ItemPending, &size, "", "")
+	created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+		JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, name), Status: ItemPending,
+		SizeBytes: &size, SourceWebViewLink: sourceWebViewLink(file),
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -552,10 +574,22 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 	return 0, nil
 }
 
-func (w *Worker) skipFileRoot(ctx context.Context, job *Job, root FileRoot, code, message string) (int, error) {
+func (w *Worker) skipFileRoot(ctx context.Context, job *Job, root FileRoot,
+	remote *drive.RemoteFile, code, message string) (int, error) {
 	nodeID := uuid.Nil
-	if existing, err := w.driveRepo.GetNode(ctx, job.DriveConnectionID, root.GoogleFileID); err == nil {
+	link := ""
+	if remote != nil {
+		var err error
+		nodeID, err = w.driveRepo.UpsertNode(ctx, job.DriveConnectionID, *remote)
+		if err != nil {
+			return 0, err
+		}
+		link = sourceWebViewLink(remote)
+	} else if existing, err := w.driveRepo.GetNode(ctx, job.DriveConnectionID, root.GoogleFileID); err == nil {
 		nodeID = existing.ID
+		if valid, ok := drive.ValidWebViewLink(existing.WebViewLink); ok {
+			link = valid
+		}
 	} else {
 		var err error
 		nodeID, err = w.driveRepo.UpsertNode(ctx, job.DriveConnectionID, drive.RemoteFile{
@@ -578,8 +612,10 @@ func (w *Worker) skipFileRoot(ctx context.Context, job *Job, root FileRoot, code
 	if _, err := w.store.EnsureDir(dirRel); err != nil {
 		return 0, err
 	}
-	created, err := w.repo.CreateItem(ctx, job.ID, nodeID, storage.Child(dirRel,
-		storage.Sanitize(root.FileName)), ItemSkipped, nil, code, message)
+	created, err := w.repo.CreateItemWithSource(ctx, CreateItemInput{
+		JobID: job.ID, DriveNodeID: nodeID, RelativePath: storage.Child(dirRel, storage.Sanitize(root.FileName)),
+		Status: ItemSkipped, ErrorCode: code, ErrorMessage: message, SourceWebViewLink: link,
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -587,6 +623,16 @@ func (w *Worker) skipFileRoot(ctx context.Context, job *Job, root FileRoot, code
 		return 1, nil
 	}
 	return 0, nil
+}
+
+func sourceWebViewLink(file *drive.RemoteFile) string {
+	if file == nil {
+		return ""
+	}
+	if valid, ok := drive.ValidWebViewLink(file.WebViewLink); ok {
+		return valid
+	}
+	return ""
 }
 
 func sanitizeSegments(segments []string) []string {

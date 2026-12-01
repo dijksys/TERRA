@@ -140,6 +140,49 @@ describe('JobDetailPage y descarga de archivos almacenados', () => {
     expect(screen.getByText('Reporte.pdf')).toBeInTheDocument()
   })
 
+  it('separa el enlace original de Google Drive de la descarga local', async () => {
+    const source = 'https://drive.google.com/file/d/stored-file-1/view?usp=drivesdk&authuser=0'
+    mockApi([item({ source_web_view_link: source })])
+    renderPage()
+
+    const external = await screen.findByRole('link', { name: 'Abrir Reporte.pdf en Google Drive' })
+    expect(external).toHaveAttribute('href', source)
+    expect(external).toHaveAttribute('target', '_blank')
+    expect(external).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(external).toHaveAttribute('referrerpolicy', 'no-referrer')
+    expect(screen.getByRole('link', { name: 'Descargar Reporte.pdf' })).toHaveAttribute(
+      'href', '/api/v1/files/stored-file-1/content',
+    )
+  })
+
+  it('omite el enlace externo cuando el elemento no conserva URL original', async () => {
+    mockApi([item({ source_web_view_link: '' })])
+    renderPage()
+    await screen.findByText('Reporte.pdf')
+    expect(screen.queryByRole('link', { name: /en Google Drive/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['pending', { stored_file_id: null, status: 'pending' }],
+    ['skipped', { stored_file_id: null, status: 'skipped' }],
+  ])('permite abrir el original en estado %s', async (_label, overrides) => {
+    mockApi([item({ ...overrides, source_web_view_link: 'https://drive.google.com/file/d/file-1/view' })])
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Abrir Reporte.pdf en Google Drive' })).toBeInTheDocument()
+  })
+
+  it('ofrece exportaciones CSV y PDF del trabajo completo', async () => {
+    mockApi([item()])
+    renderPage()
+    await screen.findByText('Reporte.pdf')
+    expect(screen.getByRole('link', { name: 'Exportar manifiesto completo en CSV' })).toHaveAttribute(
+      'href', '/api/v1/download-jobs/job-1/items/export?format=csv',
+    )
+    expect(screen.getByRole('link', { name: 'Exportar manifiesto completo en PDF' })).toHaveAttribute(
+      'href', '/api/v1/download-jobs/job-1/items/export?format=pdf',
+    )
+  })
+
   it('indica No disponible cuando falta stored_file_id', async () => {
     mockApi([item({ stored_file_id: null })])
     renderPage()

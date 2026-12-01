@@ -72,6 +72,15 @@ Las pruebas validan la exclusividad del claim, el heartbeat, la cancelación, la
 el listado restringido de jobs contra PostgreSQL. Estas pruebas no contactan con el HTTP de Drive
 en sí; las pruebas externas de Drive requieren credenciales controladas y son manuales.
 
+## Enlace original por archivo
+
+Durante el escaneo, el worker persiste `drive.RemoteFile.WebViewLink` en
+`download_items.source_web_view_link` después de validar que sea HTTPS de un dominio
+`*.google.com`. Si Google no devuelve un enlace válido se guarda `NULL`. La misma lógica cubre
+archivos binarios, exportaciones nativas, archivos omitidos, fallidos y raíces individuales. El
+conflicto `(job_id, drive_node_id)` no sobrescribe un enlace histórico; solo completa un valor
+nulo. El backfill de la migración `0012` usa el último `drive_nodes.web_view_link` disponible.
+
 ## Almacenamiento
 
 El worker monta `STORAGE_HOST_PATH` en lectura/escritura:

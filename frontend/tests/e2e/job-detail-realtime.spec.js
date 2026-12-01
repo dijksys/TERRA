@@ -39,6 +39,7 @@ function item(status) {
     drive_node_id: 'node-1',
     google_file_id: 'file-1',
     stored_file_id: status === 'completed' ? 'stored-file-1' : null,
+    source_web_view_link: 'https://drive.google.com/file/d/file-1/view?usp=drivesdk',
     name: 'Reporte.pdf',
     mime_type: 'application/pdf',
     status,
@@ -168,6 +169,18 @@ test('el detalle reconcilia elementos por WebSocket y descarga de forma nativa',
   })
   await expect(page.locator('tbody').getByText('Completado', { exact: true })).toBeVisible()
 
+  const external = page.getByRole('link', { name: 'Abrir Reporte.pdf en Google Drive' })
+  await expect(external).toBeVisible()
+  await expect(external).toHaveAttribute('href', 'https://drive.google.com/file/d/file-1/view?usp=drivesdk')
+  await expect(external).toHaveAttribute('target', '_blank')
+  await expect(external).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(page.getByRole('link', { name: 'Exportar manifiesto completo en CSV' })).toHaveAttribute(
+    'href', '/api/v1/download-jobs/job-1/items/export?format=csv',
+  )
+  await expect(page.getByRole('link', { name: 'Exportar manifiesto completo en PDF' })).toHaveAttribute(
+    'href', '/api/v1/download-jobs/job-1/items/export?format=pdf',
+  )
+
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Descargar Reporte.pdf' }).click()
   const download = await downloadPromise
@@ -182,4 +195,15 @@ test('el detalle reconcilia elementos por WebSocket y descarga de forma nativa',
   await actions.click()
   await expect(page.getByRole('menuitem', { name: 'Actualizar' })).toBeVisible()
   await page.keyboard.press('Escape')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(external).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBeFalsy()
+
+  await page.evaluate(() => localStorage.setItem('terra-theme', 'dark'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expect(page.getByRole('link', { name: 'Abrir Reporte.pdf en Google Drive' })).toBeVisible()
+  const cardBackground = await page.locator('.card').first().evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(cardBackground).toBe('rgb(16, 16, 16)')
 })

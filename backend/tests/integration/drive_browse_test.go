@@ -123,7 +123,7 @@ func TestBrowseReturnsFilesFoldersAndMetadata(t *testing.T) {
 	modified := time.Date(2026, 11, 4, 10, 30, 0, 0, time.UTC)
 	pdf := drivepkg.RemoteFile{
 		ID: "pdf-1", Name: "Reporte.pdf", MimeType: "application/pdf", Parents: []string{"folder-1"},
-		Size: 2457600, CreatedTime: created, ModifiedTime: modified, WebViewLink: "https://drive.example/pdf-1",
+		Size: 2457600, CreatedTime: created, ModifiedTime: modified, WebViewLink: "https://drive.google.com/file/d/pdf-1/view?usp=drivesdk",
 		Description: "Reporte institucional", Starred: true, Shared: true, CanDownload: true,
 	}
 	sheet := drivepkg.RemoteFile{

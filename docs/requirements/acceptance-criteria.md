@@ -81,6 +81,17 @@
 - [x] Pruebas backend de alcance, filtros, cabeceras y generación de archivos.
 - [x] Pruebas frontend de catálogo, filtros, exportaciones y estados.
 
+## Enlaces originales y manifiestos
+
+- [x] `drive_nodes.web_view_link` y `download_items.source_web_view_link` conservan el enlace original.
+- [x] El worker lo guarda para archivos completados, pendientes, omitidos y fallidos.
+- [x] El enlace se valida como HTTPS de dominio Google y no se reconstruye.
+- [x] El detalle separa Abrir en Google Drive de la descarga local.
+- [x] CSV exporta todos los elementos, con BOM, escape y prevención de fórmulas.
+- [x] PDF exporta el manifiesto con enlaces `/Link` y `/URI` reales y varias páginas.
+- [x] Las exportaciones se auditan obligatoriamente y se limitan de forma explícita.
+- [x] La migración 0012 se aplica sobre una base existente y hace backfill de valores disponibles.
+
 ## Pruebas
 
 - [x] Backend unit + `go vet` en `api`.

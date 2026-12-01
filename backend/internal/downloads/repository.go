@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path"
 	"strings"
 	"time"
 
@@ -678,7 +679,7 @@ func (r *Repository) ListItems(ctx context.Context, jobID uuid.UUID, f ItemFilte
 	rows, err := r.pool.Query(ctx, `SELECT i.id, i.job_id, i.drive_node_id, n.google_file_id, n.name, n.mime_type,
 		i.status, i.attempt_count, i.relative_path, i.size_bytes, COALESCE(i.sha256,''),
 		COALESCE(i.error_code,''), COALESCE(i.error_message,''), i.next_retry_at, i.started_at, i.finished_at,
-		sf.id
+		COALESCE(i.source_web_view_link,''), sf.id
 		FROM download_items i JOIN drive_nodes n ON n.id=i.drive_node_id
 		LEFT JOIN LATERAL (
 			SELECT sf.id FROM stored_files sf
@@ -696,7 +697,7 @@ func (r *Repository) ListItems(ctx context.Context, jobID uuid.UUID, f ItemFilte
 		if err := rows.Scan(&it.ID, &it.JobID, &it.DriveNodeID, &it.GoogleFileID, &it.Name, &it.MimeType,
 			&it.Status, &it.AttemptCount, &it.RelativePath, &it.SizeBytes, &it.SHA256,
 			&it.ErrorCode, &it.ErrorMessage, &it.NextRetryAt, &it.StartedAt, &it.FinishedAt,
-			&it.StoredFileID); err != nil {
+			&it.SourceWebViewLink, &it.StoredFileID); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, it)
@@ -708,15 +709,62 @@ func (r *Repository) ItemByID(ctx context.Context, id uuid.UUID) (*Item, error) 
 	var it Item
 	err := r.pool.QueryRow(ctx, `SELECT i.id, i.job_id, i.drive_node_id, n.google_file_id, n.name, n.mime_type,
 		i.status, i.attempt_count, i.relative_path, i.size_bytes, COALESCE(i.sha256,''),
-		COALESCE(i.error_code,''), COALESCE(i.error_message,''), i.next_retry_at, i.started_at, i.finished_at
+		COALESCE(i.error_code,''), COALESCE(i.error_message,''), i.next_retry_at, i.started_at, i.finished_at,
+		COALESCE(i.source_web_view_link,'')
 		FROM download_items i JOIN drive_nodes n ON n.id=i.drive_node_id WHERE i.id=$1`, id).
 		Scan(&it.ID, &it.JobID, &it.DriveNodeID, &it.GoogleFileID, &it.Name, &it.MimeType,
 			&it.Status, &it.AttemptCount, &it.RelativePath, &it.SizeBytes, &it.SHA256,
-			&it.ErrorCode, &it.ErrorMessage, &it.NextRetryAt, &it.StartedAt, &it.FinishedAt)
+			&it.ErrorCode, &it.ErrorMessage, &it.NextRetryAt, &it.StartedAt, &it.FinishedAt,
+			&it.SourceWebViewLink)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("Elemento de descarga no encontrado.")
 	}
 	return &it, err
+}
+
+type ManifestItem struct {
+	Item
+	DownloadedFileName string
+}
+
+// IterateManifest recorre todos los elementos del trabajo en orden determinista,
+// sin reutilizar la paginación de la interfaz ni consultar Google Drive.
+func (r *Repository) IterateManifest(ctx context.Context, jobID uuid.UUID, limit int, fn func(ManifestItem) error) (int, error) {
+	rows, err := r.pool.Query(ctx, `SELECT i.id, i.job_id, i.drive_node_id, n.google_file_id, n.name, n.mime_type,
+		i.status, i.attempt_count, i.relative_path, i.size_bytes, COALESCE(i.sha256,''),
+		COALESCE(i.error_code,''), COALESCE(i.error_message,''), i.next_retry_at, i.started_at, i.finished_at,
+		COALESCE(i.source_web_view_link,''), sf.id, COALESCE(sf.relative_path,'')
+		FROM download_items i JOIN drive_nodes n ON n.id=i.drive_node_id
+		LEFT JOIN LATERAL (
+			SELECT sf.id, sf.relative_path FROM stored_files sf
+			WHERE sf.job_id=i.job_id AND sf.drive_node_id=i.drive_node_id AND sf.status='completed'
+			ORDER BY sf.created_at DESC, sf.id LIMIT 1
+		) sf ON true
+		WHERE i.job_id=$1
+		ORDER BY i.relative_path, i.id LIMIT $2`, jobID, limit+1)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var it ManifestItem
+		var storedPath string
+		if err := rows.Scan(&it.ID, &it.JobID, &it.DriveNodeID, &it.GoogleFileID, &it.Name, &it.MimeType,
+			&it.Status, &it.AttemptCount, &it.RelativePath, &it.SizeBytes, &it.SHA256,
+			&it.ErrorCode, &it.ErrorMessage, &it.NextRetryAt, &it.StartedAt, &it.FinishedAt,
+			&it.SourceWebViewLink, &it.StoredFileID, &storedPath); err != nil {
+			return 0, err
+		}
+		if storedPath != "" {
+			it.DownloadedFileName = path.Base(storedPath)
+		}
+		count++
+		if err := fn(it); err != nil {
+			return count, err
+		}
+	}
+	return count, rows.Err()
 }
 
 // --- eventos ---
@@ -936,17 +984,46 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
+type CreateItemInput struct {
+	JobID             uuid.UUID
+	DriveNodeID       uuid.UUID
+	RelativePath      string
+	Status            string
+	SizeBytes         *int64
+	ErrorCode         string
+	ErrorMessage      string
+	SourceWebViewLink string
+}
+
 func (r *Repository) CreateItem(ctx context.Context, jobID, nodeID uuid.UUID, relativePath, status string,
 	size *int64, code, message string) (bool, error) {
+	return r.CreateItemWithSource(ctx, CreateItemInput{
+		JobID: jobID, DriveNodeID: nodeID, RelativePath: relativePath, Status: status,
+		SizeBytes: size, ErrorCode: code, ErrorMessage: message,
+	})
+}
+
+func (r *Repository) CreateItemWithSource(ctx context.Context, in CreateItemInput) (bool, error) {
 	ct, err := r.pool.Exec(ctx, `INSERT INTO download_items
-		(id, job_id, drive_node_id, status, relative_path, size_bytes, error_code, error_message)
-		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''))
+		(id, job_id, drive_node_id, status, relative_path, size_bytes, error_code, error_message, source_web_view_link)
+		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''))
 		ON CONFLICT (job_id, drive_node_id) DO NOTHING`,
-		uuid.New(), jobID, nodeID, status, relativePath, size, code, message)
+		uuid.New(), in.JobID, in.DriveNodeID, in.Status, in.RelativePath, in.SizeBytes,
+		in.ErrorCode, in.ErrorMessage, in.SourceWebViewLink)
 	if err != nil {
 		return false, err
 	}
-	return ct.RowsAffected() > 0, nil
+	created := ct.RowsAffected() > 0
+	if !created && in.SourceWebViewLink != "" {
+		_, err = r.pool.Exec(ctx, `UPDATE download_items SET source_web_view_link=$3
+			WHERE job_id=$1 AND drive_node_id=$2
+			  AND (source_web_view_link IS NULL OR btrim(source_web_view_link)='')`,
+			in.JobID, in.DriveNodeID, in.SourceWebViewLink)
+		if err != nil {
+			return false, err
+		}
+	}
+	return created, nil
 }
 
 func (r *Repository) ResetToPending(ctx context.Context, itemID uuid.UUID) error {

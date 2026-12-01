@@ -171,6 +171,27 @@ func (h *Handler) Items(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) ExportItems(w http.ResponseWriter, r *http.Request) {
+	actor, _ := principal.Current(r.Context())
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, r, apperr.BadRequest("Identificador de trabajo inválido."))
+		return
+	}
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	export, err := h.svc.ExportManifest(r.Context(), actor.ID, actor.Can(rbac.PermJobsRead), jobID, format, h.ip(r))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	defer export.Close()
+	w.Header().Set("Content-Type", export.ContentType)
+	w.Header().Set("Content-Disposition", contentDisposition(export.Name))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, export.Name, time.Now(), export.Reader)
+}
+
 func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 	actor, _ := principal.Current(r.Context())
 	jobID, err := uuid.Parse(r.PathValue("id"))

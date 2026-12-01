@@ -270,6 +270,9 @@ func (s *Service) Items(ctx context.Context, actorID uuid.UUID, admin bool, jobI
 	if items == nil {
 		items = []Item{}
 	}
+	for index := range items {
+		items[index].SourceWebViewLink = validManifestLink(items[index].SourceWebViewLink)
+	}
 	return items, total, err
 }
 

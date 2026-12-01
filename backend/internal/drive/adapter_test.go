@@ -11,9 +11,9 @@ func TestToRemotePreservesBrowseMetadata(t *testing.T) {
 		Id: "file-1", Name: "Reporte.pdf", MimeType: "application/pdf",
 		Parents: []string{"folder-1"}, Size: 2457600,
 		CreatedTime: "2026-11-01T10:00:00Z", ModifiedTime: "2026-11-04T10:30:00Z",
-		Md5Checksum: "abc", WebViewLink: "https://drive.example/file",
+		Md5Checksum: "abc", WebViewLink: "https://drive.google.com/file/d/file-1/view?usp=drivesdk",
 		Description: "Reporte institucional", Starred: true, Shared: true,
-		Capabilities: &gdrive.FileCapabilities{CanDownload: true},
+		Capabilities:   &gdrive.FileCapabilities{CanDownload: true},
 		HeadRevisionId: "rev-1",
 	}
 	remote := toRemote(file)
@@ -23,7 +23,7 @@ func TestToRemotePreservesBrowseMetadata(t *testing.T) {
 	if remote.Size != 2457600 || remote.CreatedTime.IsZero() || remote.ModifiedTime.IsZero() {
 		t.Fatalf("metadatos básicos incorrectos: %+v", remote)
 	}
-	if remote.WebViewLink == "" || remote.Description == "" || !remote.Starred || !remote.Shared || !remote.CanDownload {
+	if remote.WebViewLink != "https://drive.google.com/file/d/file-1/view?usp=drivesdk" || remote.Description == "" || !remote.Starred || !remote.Shared || !remote.CanDownload {
 		t.Fatalf("metadatos extendidos incorrectos: %+v", remote)
 	}
 	if len(remote.Parents) != 1 || remote.Parents[0] != "folder-1" || remote.RevisionID != "rev-1" {

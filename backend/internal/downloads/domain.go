@@ -121,23 +121,24 @@ type FileRoot struct {
 }
 
 type Item struct {
-	ID           uuid.UUID  `json:"id"`
-	JobID        uuid.UUID  `json:"job_id"`
-	DriveNodeID  uuid.UUID  `json:"drive_node_id"`
-	GoogleFileID string     `json:"google_file_id"`
-	Name         string     `json:"name"`
-	MimeType     string     `json:"mime_type"`
-	Status       string     `json:"status"`
-	AttemptCount int        `json:"attempt_count"`
-	StoredFileID *uuid.UUID `json:"stored_file_id,omitempty"`
-	RelativePath string     `json:"-"`
-	SizeBytes    *int64     `json:"size_bytes,omitempty"`
-	SHA256       string     `json:"sha256,omitempty"`
-	ErrorCode    string     `json:"error_code,omitempty"`
-	ErrorMessage string     `json:"error_message,omitempty"`
-	NextRetryAt  *time.Time `json:"next_retry_at,omitempty"`
-	StartedAt    *time.Time `json:"started_at,omitempty"`
-	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	ID                uuid.UUID  `json:"id"`
+	JobID             uuid.UUID  `json:"job_id"`
+	DriveNodeID       uuid.UUID  `json:"drive_node_id"`
+	GoogleFileID      string     `json:"google_file_id"`
+	Name              string     `json:"name"`
+	MimeType          string     `json:"mime_type"`
+	Status            string     `json:"status"`
+	AttemptCount      int        `json:"attempt_count"`
+	StoredFileID      *uuid.UUID `json:"stored_file_id,omitempty"`
+	RelativePath      string     `json:"-"`
+	SourceWebViewLink string     `json:"source_web_view_link,omitempty"`
+	SizeBytes         *int64     `json:"size_bytes,omitempty"`
+	SHA256            string     `json:"sha256,omitempty"`
+	ErrorCode         string     `json:"error_code,omitempty"`
+	ErrorMessage      string     `json:"error_message,omitempty"`
+	NextRetryAt       *time.Time `json:"next_retry_at,omitempty"`
+	StartedAt         *time.Time `json:"started_at,omitempty"`
+	FinishedAt        *time.Time `json:"finished_at,omitempty"`
 }
 
 // JobSummary agrega el estado de los trabajos visibles para un usuario.

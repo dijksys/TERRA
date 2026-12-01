@@ -88,7 +88,9 @@ físicas de snapshots existentes.
 - `download_jobs` incluye snapshots (`area_id_snapshot`, `position_id_snapshot`, nombres), solicitante,
   propietario, conexión, estado, contadores, bytes, idempotencia, cancelación y lease.
 - `download_job_roots` conserva las raíces seleccionadas y la ruta mostrada.
-- `download_items` conserva estado por archivo, intentos, próximo reintento, ruta relativa, hash y error.
+- `download_items` conserva estado por archivo, intentos, próximo reintento, ruta relativa, hash, error y
+  `source_web_view_link` (snapshot del enlace original; migración `0012`). El backfill usa el
+  último metadato de `drive_nodes`, por lo que no reconstruye valores históricos perdidos.
 - `job_events` es el historial durable de eventos operativos (no la fuente de verdad del progreso).
 - `download_job_progress` guarda un snapshot JSONB por trabajo con revisión incremental y `updated_at`.
 - `audit_events` registra actor, acción, objetivo, metadata JSON e IP hash. En las
