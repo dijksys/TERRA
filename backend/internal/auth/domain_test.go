@@ -15,17 +15,18 @@ func TestPermissionsForExactRoleSets(t *testing.T) {
 			"admin.accounts.read", "admin.accounts.create", "admin.accounts.write",
 			"admin.organization.read", "admin.organization.write", "admin.drive.read",
 			"admin.drive.browse", "admin.jobs.read", "admin.jobs.create", "admin.jobs.cancel",
-			"admin.jobs.retry", "admin.audit.read", "admin.policy.write",
-			"admin.files.read",
+			"admin.jobs.retry", "admin.audit.read", "admin.reports.read", "admin.reports.export",
+			"admin.policy.write", "admin.files.read",
 		}},
 		{[]string{"moderator"}, []string{
 			"admin.dashboard.read", "admin.users.read", "admin.users.write",
 			"admin.organization.read", "admin.drive.read", "admin.jobs.read",
-			"admin.audit.operational.read",
+			"admin.audit.operational.read", "admin.reports.operational.read", "admin.reports.operational.export",
 		}},
 		{[]string{"read_only"}, []string{
 			"admin.dashboard.read", "admin.users.read", "admin.organization.read",
 			"admin.drive.read", "admin.jobs.read", "admin.audit.read",
+			"admin.reports.read", "admin.reports.export",
 		}},
 		{[]string{"user"}, []string{
 			"me.read", "me.profile.write", "me.drive.read", "me.drive.connect",
@@ -60,9 +61,15 @@ func TestPermissionsForExactRoleSets(t *testing.T) {
 	if slices.Contains(moderator, "admin.accounts.read") || slices.Contains(moderator, "admin.accounts.create") {
 		t.Fatalf("el moderador no debe administrar cuentas: %v", moderator)
 	}
+	if !slices.Contains(moderator, "admin.reports.operational.read") || slices.Contains(moderator, "admin.reports.read") {
+		t.Fatalf("el moderador debe tener solo reportes operacionales: %v", moderator)
+	}
 	readOnly := PermissionsFor([]string{"read_only"})
 	if !slices.Contains(readOnly, "admin.audit.read") || slices.Contains(readOnly, "admin.audit.operational.read") {
 		t.Fatalf("solo lectura debe conservar auditoría completa: %v", readOnly)
+	}
+	if !slices.Contains(readOnly, "admin.reports.read") || !slices.Contains(readOnly, "admin.reports.export") {
+		t.Fatalf("solo lectura debe exportar reportes completos: %v", readOnly)
 	}
 
 	// Cada llamada devuelve una copia: mutar el resultado no altera la matriz.

@@ -38,7 +38,8 @@ admin.accounts.read, admin.accounts.create, admin.accounts.write,
 admin.organization.read, admin.organization.write,
 admin.drive.read, admin.drive.browse,
 admin.jobs.read, admin.jobs.create, admin.jobs.cancel, admin.jobs.retry,
-admin.audit.read, admin.policy.write, admin.files.read
+admin.audit.read, admin.reports.read, admin.reports.export,
+admin.policy.write, admin.files.read
 ```
 
 Moderador:
@@ -46,14 +47,16 @@ Moderador:
 ```
 admin.dashboard.read, admin.users.read, admin.users.write,
 admin.organization.read, admin.drive.read, admin.jobs.read,
-admin.audit.operational.read
+admin.audit.operational.read,
+admin.reports.operational.read, admin.reports.operational.export
 ```
 
 Solo lectura:
 
 ```
 admin.dashboard.read, admin.users.read, admin.organization.read,
-admin.drive.read, admin.jobs.read, admin.audit.read
+admin.drive.read, admin.jobs.read, admin.audit.read,
+admin.reports.read, admin.reports.export
 ```
 
 Los permisos `admin.users.write` solo permiten modificar cuentas clasificadas como
@@ -69,11 +72,12 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 - La auditoría operacional usa una allowlist explícita:
   `admin.user.updated` (solo `metadata.kind=worker`), `user.profile.updated`,
   `drive.connected`, `drive.disconnected`, `download_job.created`,
-  `download_job.cancel_requested`, `download_job.retried` y `policy.accepted`.
+  `download_job.cancel_requested`, `download_job.retried`, `policy.accepted` y
+  `admin.report.exported` con metadatos operativos acotados.
 - Los metadatos operacionales se sanean por acción. Nunca se exponen IPHash, correos,
   claves de idempotencia, secretos ni contenido documental.
 - El COUNT, los filtros y la paginación se calculan con las mismas restricciones de alcance.
-- Dashboard y Auditoría usan exactamente el mismo alcance.
+- Dashboard, Auditoría y los reportes de auditoría usan exactamente el mismo alcance resuelto en servidor.
 - Las altas y cambios de áreas/cargos registran `area.*` y `position.*` con sus
   responsabilidades antes/después en la misma transacción; la auditoría operacional
   no incorpora estos eventos si no están en su allowlist.
@@ -91,7 +95,9 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 | Documentos | Solo los de sus trabajos, desde el detalle del trabajo | No descarga ajenos | No descarga ajenos | Todos, con `admin.files.read` y auditoría |
 | Almacenamiento físico | Interno, sin listado independiente | Interno | Interno | Interno; se consulta desde los trabajos |
 | Auditoría | No | No | Completa | Completa |
-| Auditoría operacional | No | No | No | Sí (limitada) |
+| Auditoría operacional | No | Sí (limitada) | No | No |
+| Reportes institucionales | No | No | Consulta y exporta | Consulta y exporta |
+| Reportes operacionales | No | Consulta y exporta | No | No |
 | Política | Acepta la vigente | No publica | No publica | Publica |
 
 ## Comprobaciones obligatorias
@@ -144,5 +150,7 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
 | Consultar auditoría completa | ❌ | ✅ | ❌ | ✅ |
 | Consultar auditoría operacional | ❌ | ❌ | ✅ | ❌ |
 | Publicar política | ❌ | ❌ | ❌ | ✅ |
+| Consultar/exportar reportes completos | ❌ | ✅ | ❌ | ✅ |
+| Consultar/exportar reportes operacionales | ❌ | ❌ | ✅ | ❌ |
 
 \* Salvo el administrador principal y la propia cuenta.

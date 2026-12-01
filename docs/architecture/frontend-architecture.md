@@ -33,6 +33,7 @@ frontend/src/
 | `/app/admin/workers`, `.../organization`, `.../connections` | admin | Gestión |
 | `/app/admin/downloads` | admin | Asistente de descarga |
 | `/app/admin/jobs`, `.../audit`, `.../policy` | admin | Supervisión |
+| `/app/admin/reports` | admin, read_only, moderator | Reportes institucionales |
 | `/app/jobs/:id`, `/app/admin/jobs/:id` | propietario/admin | Detalle y tiempo real |
 
 ## Layout administrativo y del trabajador
@@ -218,6 +219,15 @@ reconecta con backoff y jitter, reenvía suscripciones y recibe un snapshot pers
 `JobDetailPage` usa `useJobEvents`, la lista de trabajos actualiza solo las filas afectadas y
 el dashboard recibe snapshots del canal administrativo. REST sigue siendo la carga inicial y
 el respaldo; WebSocket no es autoridad.
+
+## Reportes
+
+`ReportsPage` consume el catálogo cerrado del backend y presenta tarjetas de informes,
+filtros de área, cargo, fechas y estado, resumen, tabla paginada y enlaces autenticados de
+exportación PDF/XLSX. Los enlaces reutilizan `/api/v1/admin/reports/{report}/export` y los
+mismos filtros aplicados en la vista previa; no se usa Blob ni una infraestructura paralela.
+El catálogo que recibe el frontend ya está filtrado por alcance; la UI no decide entre
+auditoría completa y operacional ni puede elevar el alcance con parámetros.
 
 ## Autorización de UI
 

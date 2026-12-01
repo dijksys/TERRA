@@ -78,6 +78,7 @@ var operationalActions = []string{
 	"download_job.cancel_requested",
 	"download_job.retried",
 	"policy.accepted",
+	"admin.report.exported",
 }
 
 var operationalMetadataFields = map[string][]string{
@@ -89,6 +90,7 @@ var operationalMetadataFields = map[string][]string{
 	"drive.connected":               {},
 	"drive.disconnected":            {},
 	"policy.accepted":               {},
+	"admin.report.exported":         {"report", "report_id", "format", "scope", "period", "area", "records"},
 }
 
 // OperationalActions devuelve una copia de la allowlist para pruebas y documentación.

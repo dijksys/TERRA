@@ -678,7 +678,7 @@ test('la navegación administrativa conserva todos los módulos y el drawer móv
   for (const label of ['GENERAL', 'ORGANIZACIÓN', 'GESTIÓN DOCUMENTAL', 'CONTROL INSTITUCIONAL', 'CUENTA Y SEGURIDAD']) {
     await expect(drawer.getByRole('heading', { name: label })).toBeVisible()
   }
-  for (const label of ['Dashboard', 'Trabajadores', 'Áreas y cargos', 'Conexiones Drive', 'Descargas', 'Trabajos', 'Auditoría', 'Política', 'Seguridad']) {
+  for (const label of ['Dashboard', 'Trabajadores', 'Áreas y cargos', 'Conexiones Drive', 'Descargas', 'Trabajos', 'Auditoría', 'Reportes', 'Política', 'Seguridad']) {
     await expect(drawer.getByRole('link', { name: label, exact: true })).toBeVisible()
   }
   await expect(drawer.getByRole('link', { name: 'Almacenamiento' })).toHaveCount(0)

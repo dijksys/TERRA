@@ -16,6 +16,7 @@ backend/
 │   ├── drive/             # OAuth documental + adaptador Drive v3
 │   ├── downloads/         # trabajos, cola, worker, progreso y archivos
 │   ├── realtime/          # WebSocket, hub, LISTEN/NOTIFY y suscripciones
+│   ├── reports/           # catálogo, filtros, PDF y XLSX institucionales
 │   ├── storage/
 │   ├── admin/
 │   ├── audit/
@@ -40,6 +41,7 @@ flowchart TD
     server --> drive
     server --> downloads
     server --> admin
+    server --> reports
     auth --> users
     auth --> platform
     users --> organization
@@ -50,6 +52,9 @@ flowchart TD
     admin --> organization
     admin --> drive
     admin --> downloads
+    reports --> audit
+    reports --> organization
+    reports --> downloads
     organization --> audit
     auth --> audit
     drive --> audit
@@ -70,6 +75,7 @@ administrativa; eso vive en `downloads.Create` y en las políticas HTTP.
 | Resumen de trabajos | `downloads.Repository.Summary` (`GET /api/v1/download-jobs/summary`) |
 | Búsqueda de trabajadores | `users.Repository.List` (`GET /api/v1/admin/users`) |
 | Descarga de documentos | `downloads.Handler.FileContent` (`GET /api/v1/files/{id}/content`) |
+| Reportes institucionales | `reports.Handler` (`GET /api/v1/admin/reports`) |
 | OpenAPI | `docs/api/openapi.yaml` |
 
 ## Reglas de diseño aplicadas
@@ -82,6 +88,17 @@ administrativa; eso vive en `downloads.Create` y en las políticas HTTP.
 - Migraciones con restricciones; reglas críticas también en PostgreSQL.
 - Logger estructurado con `service` y `request_id`.
 - Sin estado crítico en memoria: solo rate limits y el limitador de cuota (proceso único).
+
+## Reportes
+
+`internal/reports` mantiene un catálogo cerrado de cinco informes (`workers`, `downloads`,
+`drive_connections`, `audit`, `organization`). El repositorio contiene el SQL; el servicio
+valida filtros, resuelve el alcance desde `principal.Current()` y coordina exportaciones;
+los handlers solo traducen HTTP. La auditoría reutiliza `audit.Repository` con su allowlist
+y sanitización. Las exportaciones se generan bajo demanda con `gpdf` (PDF A4, tablas
+multipágina con cabecera repetida y numeración) y `excelize/v2` (hojas Resumen/Datos,
+formatos de fecha y número, filtros y panel congelado). El límite es 20 000 filas por
+exportación; no se trunca silenciosamente.
 
 ## Worker
 

@@ -10,25 +10,29 @@ const (
 )
 
 const (
-	PermDashboardRead        = "admin.dashboard.read"
-	PermUsersRead            = "admin.users.read"
-	PermUsersWrite           = "admin.users.write"
-	PermAccountsRead         = "admin.accounts.read"
-	PermAccountsCreate       = "admin.accounts.create"
-	PermAccountsWrite        = "admin.accounts.write"
-	PermOrganizationRead     = "admin.organization.read"
-	PermOrganizationWrite    = "admin.organization.write"
-	PermDriveRead            = "admin.drive.read"
-	PermDriveBrowse          = "admin.drive.browse"
-	PermJobsRead             = "admin.jobs.read"
-	PermJobsCreate           = "admin.jobs.create"
-	PermJobsCancel           = "admin.jobs.cancel"
-	PermJobsRetry            = "admin.jobs.retry"
-	PermAuditRead            = "admin.audit.read"
-	PermAuditOperationalRead = "admin.audit.operational.read"
-	PermPolicyWrite          = "admin.policy.write"
-	PermFilesRead            = "admin.files.read"
-	PermMeJobsRead           = "me.jobs.read"
+	PermDashboardRead            = "admin.dashboard.read"
+	PermUsersRead                = "admin.users.read"
+	PermUsersWrite               = "admin.users.write"
+	PermAccountsRead             = "admin.accounts.read"
+	PermAccountsCreate           = "admin.accounts.create"
+	PermAccountsWrite            = "admin.accounts.write"
+	PermOrganizationRead         = "admin.organization.read"
+	PermOrganizationWrite        = "admin.organization.write"
+	PermDriveRead                = "admin.drive.read"
+	PermDriveBrowse              = "admin.drive.browse"
+	PermJobsRead                 = "admin.jobs.read"
+	PermJobsCreate               = "admin.jobs.create"
+	PermJobsCancel               = "admin.jobs.cancel"
+	PermJobsRetry                = "admin.jobs.retry"
+	PermAuditRead                = "admin.audit.read"
+	PermAuditOperationalRead     = "admin.audit.operational.read"
+	PermReportsRead              = "admin.reports.read"
+	PermReportsExport            = "admin.reports.export"
+	PermReportsOperationalRead   = "admin.reports.operational.read"
+	PermReportsOperationalExport = "admin.reports.operational.export"
+	PermPolicyWrite              = "admin.policy.write"
+	PermFilesRead                = "admin.files.read"
+	PermMeJobsRead               = "me.jobs.read"
 )
 
 var adminPermissions = []string{
@@ -47,6 +51,8 @@ var adminPermissions = []string{
 	PermJobsCancel,
 	PermJobsRetry,
 	PermAuditRead,
+	PermReportsRead,
+	PermReportsExport,
 	PermPolicyWrite,
 	PermFilesRead,
 }
@@ -61,6 +67,8 @@ var moderatorPermissions = []string{
 	PermDriveRead,
 	PermJobsRead,
 	PermAuditOperationalRead,
+	PermReportsOperationalRead,
+	PermReportsOperationalExport,
 }
 
 var readOnlyPermissions = []string{
@@ -70,6 +78,8 @@ var readOnlyPermissions = []string{
 	PermDriveRead,
 	PermJobsRead,
 	PermAuditRead,
+	PermReportsRead,
+	PermReportsExport,
 }
 
 var userPermissions = []string{

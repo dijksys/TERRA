@@ -63,6 +63,21 @@
 - [x] Responsive.
 - [x] E2E Playwright dentro de Docker.
 
+## Reportes
+
+- [x] Catálogo cerrado de cinco informes con filtros validados en backend.
+- [x] Permisos completos para admin/read_only y operacionales para moderator.
+- [x] Trabajadores sin acceso a la ruta ni a los endpoints.
+- [x] Vista previa paginada con resumen, tabla y estados loading/empty/error.
+- [x] Exportación PDF y XLSX con los mismos filtros y alcance.
+- [x] PDF institucional A4, cabecera/pie, tabla multipágina y numeración.
+- [x] XLSX con hojas Resumen/Datos, filtros, panel congelado y formatos.
+- [x] Límite explícito de 20 000 filas, sin truncamiento silencioso.
+- [x] Exportaciones auditadas como `admin.report.exported`.
+- [x] Navegación y ruta protegidas por permisos; responsive y True Black.
+- [x] Pruebas backend de alcance, filtros, cabeceras y generación de archivos.
+- [x] Pruebas frontend de catálogo, filtros, exportaciones y estados.
+
 ## Pruebas
 
 - [x] Backend unit + `go vet` en `api`.

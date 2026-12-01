@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import DatePicker from '../../src/components/DatePicker'
+import { formatDateDisplay, formatDateOnly } from '../../src/utils/date-only'
 
 function Harness({ initial = '', onChange, ...props }) {
   const [value, setValue] = useState(initial)
@@ -44,9 +45,11 @@ describe('DatePicker global', () => {
     expect(trigger).toHaveTextContent('Seleccionar fecha')
 
     const grid = openCalendar()
+    const now = new Date()
+    const expected = formatDateOnly(new Date(now.getFullYear(), now.getMonth(), 15))
     fireEvent.click(within(dayCell(grid, 15)).getByRole('button'))
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith('2026-11-15'))
-    expect(screen.getByRole('button', { name: 'Fecha' })).toHaveTextContent('15/11/2026')
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expected))
+    expect(screen.getByRole('button', { name: 'Fecha' })).toHaveTextContent(formatDateDisplay(expected))
     expect(screen.queryByRole('grid')).not.toBeInTheDocument()
   })
 

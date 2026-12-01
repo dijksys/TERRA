@@ -19,6 +19,7 @@ import DownloadWizardPage from '../pages/admin/DownloadWizardPage'
 import AdminJobsPage from '../pages/admin/JobsPage'
 import AuditPage from '../pages/admin/AuditPage'
 import PolicyPage from '../pages/admin/PolicyPage'
+import ReportsPage from '../pages/admin/ReportsPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import PrivacyPage from '../pages/legal/PrivacyPage'
 import TermsPage from '../pages/legal/TermsPage'
@@ -132,6 +133,11 @@ export default function App() {
         <Route path="admin/audit" element={
           <PermissionAny permissions={[PERMISSIONS.AUDIT_READ, PERMISSIONS.AUDIT_OPERATIONAL_READ]}>
             <AuditPage />
+          </PermissionAny>
+        } />
+        <Route path="admin/reports" element={
+          <PermissionAny permissions={[PERMISSIONS.REPORTS_READ, PERMISSIONS.REPORTS_OPERATIONAL_READ]}>
+            <ReportsPage />
           </PermissionAny>
         } />
         <Route path="admin/policy" element={<PermissionOnly permission={PERMISSIONS.POLICY_WRITE}><PolicyPage /></PermissionOnly>} />

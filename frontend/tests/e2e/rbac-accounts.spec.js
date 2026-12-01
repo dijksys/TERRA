@@ -211,6 +211,7 @@ test('el moderador solo ve los módulos y acciones permitidos', async ({ page })
   await expect(moderatorNav.getByRole('link', { name: 'Descargas' })).toHaveCount(0)
   await expect(moderatorNav.getByRole('link', { name: 'Almacenamiento' })).toHaveCount(0)
   await expect(moderatorNav.getByRole('link', { name: 'Auditoría' })).toBeVisible()
+  await expect(moderatorNav.getByRole('link', { name: 'Reportes' })).toBeVisible()
   await expect(moderatorNav.getByRole('link', { name: 'Política' })).toHaveCount(0)
   for (const label of ['GENERAL', 'ORGANIZACIÓN', 'GESTIÓN DOCUMENTAL', 'CONTROL INSTITUCIONAL', 'CUENTA Y SEGURIDAD']) {
     await expect(moderatorNav.getByRole('heading', { name: label })).toBeVisible()
@@ -241,6 +242,7 @@ test('solo lectura consulta trabajadores sin formularios ni módulos de escritur
   await expect.poll(async () => (await readOnlyNav.boundingBox()).width).toBeGreaterThan(200)
   await expect(readOnlyNav.getByRole('link', { name: 'Almacenamiento' })).toHaveCount(0)
   await expect(readOnlyNav.getByRole('link', { name: 'Auditoría' })).toBeVisible()
+  await expect(readOnlyNav.getByRole('link', { name: 'Reportes' })).toBeVisible()
   await expect(readOnlyNav.getByRole('link', { name: 'Descargas' })).toHaveCount(0)
   await expect(readOnlyNav.getByRole('link', { name: 'Política' })).toHaveCount(0)
   for (const label of ['GENERAL', 'ORGANIZACIÓN', 'GESTIÓN DOCUMENTAL', 'CONTROL INSTITUCIONAL', 'CUENTA Y SEGURIDAD']) {

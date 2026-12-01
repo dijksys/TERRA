@@ -14,6 +14,8 @@ export const ADMIN_PERMISSIONS = [
   'admin.jobs.cancel',
   'admin.jobs.retry',
   'admin.audit.read',
+  'admin.reports.read',
+  'admin.reports.export',
   'admin.policy.write',
   'admin.files.read',
 ]
@@ -26,6 +28,8 @@ export const MODERATOR_PERMISSIONS = [
   'admin.drive.read',
   'admin.jobs.read',
   'admin.audit.operational.read',
+  'admin.reports.operational.read',
+  'admin.reports.operational.export',
 ]
 
 export const READ_ONLY_PERMISSIONS = [
@@ -35,6 +39,8 @@ export const READ_ONLY_PERMISSIONS = [
   'admin.drive.read',
   'admin.jobs.read',
   'admin.audit.read',
+  'admin.reports.read',
+  'admin.reports.export',
 ]
 
 export const WORKER_PERMISSIONS = [

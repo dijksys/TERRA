@@ -10,7 +10,7 @@ actividad, sin administrar configuración institucional.
 | General | Dashboard |
 | Organización | Trabajadores, Áreas y cargos |
 | Gestión documental | Conexiones Drive, Trabajos |
-| Control institucional | Auditoría |
+| Control institucional | Auditoría, Reportes |
 | Cuenta y seguridad | Seguridad |
 
 ## Puede
@@ -23,6 +23,8 @@ actividad, sin administrar configuración institucional.
 - Consultar trabajos y su detalle.
 - Revisar la auditoría operacional: trabajadores, conexiones, trabajos y
   aceptación de políticas.
+- Consultar y exportar reportes operacionales de trabajadores, descargas,
+  conexiones y auditoría operacional.
 
 ## No puede
 
@@ -32,6 +34,7 @@ actividad, sin administrar configuración institucional.
 - Iniciar descargas, cancelar trabajos o reintentar elementos.
 - Consultar almacenamiento.
 - Consultar la auditoría de seguridad y administración.
+- Consultar el resumen organizacional o elevar el alcance de un reporte.
 
 Los módulos no autorizados no aparecen en la navegación y el backend rechaza sus
 endpoints aunque se invoquen directamente.

@@ -15,6 +15,10 @@ export const PERMISSIONS = {
   JOBS_RETRY: 'admin.jobs.retry',
   AUDIT_READ: 'admin.audit.read',
   AUDIT_OPERATIONAL_READ: 'admin.audit.operational.read',
+  REPORTS_READ: 'admin.reports.read',
+  REPORTS_EXPORT: 'admin.reports.export',
+  REPORTS_OPERATIONAL_READ: 'admin.reports.operational.read',
+  REPORTS_OPERATIONAL_EXPORT: 'admin.reports.operational.export',
   POLICY_WRITE: 'admin.policy.write',
   FILES_READ: 'admin.files.read',
 }
@@ -27,7 +31,7 @@ export const ADMIN_ROLE_OPTIONS = [
     can: [
       'Trabajadores y cuentas administrativas',
       'Organización, conexiones y trabajos',
-      'Políticas y auditoría completa',
+      'Políticas, auditoría completa y reportes institucionales',
     ],
     cannot: [],
   },
@@ -39,6 +43,7 @@ export const ADMIN_ROLE_OPTIONS = [
       'Modificar asignaciones y estados de trabajadores',
       'Consultar organización, conexiones y trabajos',
       'Revisar auditoría operacional',
+      'Consultar y exportar reportes operacionales',
     ],
     cannot: [
       'Administrar cuentas administrativas',
@@ -54,6 +59,7 @@ export const ADMIN_ROLE_OPTIONS = [
       'Visualizar trabajadores, organización y conexiones',
       'Consultar trabajos y metadatos de almacenamiento',
       'Revisar auditoría institucional completa',
+      'Consultar y exportar reportes institucionales',
     ],
     cannot: [
       'Modificar trabajadores, perfiles o estados',

@@ -22,6 +22,7 @@ import (
 	"terra/internal/platform/ratelimit"
 	"terra/internal/platform/rbac"
 	"terra/internal/realtime"
+	"terra/internal/reports"
 	"terra/internal/users"
 )
 
@@ -33,6 +34,7 @@ type Handlers struct {
 	Download *downloads.Handler
 	Admin    *admin.Handler
 	Realtime *realtime.Service
+	Reports  *reports.Handler
 }
 
 func New(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, h Handlers) http.Handler {
@@ -177,6 +179,16 @@ func New(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, h Handlers) ht
 	mux.Handle("GET /api/v1/admin/audit-events",
 		requireAuth(requireAnyPermission("audit", rbac.PermAuditRead, rbac.PermAuditOperationalRead)(
 			http.HandlerFunc(h.Admin.AuditEvents))))
+
+	mux.Handle("GET /api/v1/admin/reports",
+		requireAuth(requireAnyPermission("reports", rbac.PermReportsRead, rbac.PermReportsOperationalRead)(
+			http.HandlerFunc(h.Reports.Catalog))))
+	mux.Handle("GET /api/v1/admin/reports/{report}/preview",
+		requireAuth(requireAnyPermission("reports", rbac.PermReportsRead, rbac.PermReportsOperationalRead)(
+			http.HandlerFunc(h.Reports.Preview))))
+	mux.Handle("GET /api/v1/admin/reports/{report}/export",
+		requireAuth(requireAnyPermission("reports-export", rbac.PermReportsExport, rbac.PermReportsOperationalExport)(
+			http.HandlerFunc(h.Reports.Export))))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{

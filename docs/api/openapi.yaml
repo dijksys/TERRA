@@ -19,6 +19,7 @@ tags:
   - name: Archivos
   - name: Administración
   - name: Auditoría
+  - name: Reportes
 paths:
   /health:
     get:
@@ -899,6 +900,82 @@ paths:
                         items: { $ref: "#/components/schemas/AuditEvent" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /admin/reports:
+    get:
+      tags: [Reportes]
+      summary: Catálogo de informes disponibles según el alcance autorizado
+      responses:
+        "200":
+          description: Catálogo y áreas disponibles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ReportDefinition" }
+                  areas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        status: { type: string, enum: [active, inactive] }
+        "403": { description: Sin permisos de reportes }
+  /admin/reports/{report}/preview:
+    get:
+      tags: [Reportes]
+      summary: Vista previa paginada de un informe
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+        - $ref: "#/components/parameters/AreaIdQuery"
+        - $ref: "#/components/parameters/PositionIdQuery"
+        - $ref: "#/components/parameters/FromQuery"
+        - $ref: "#/components/parameters/ToQuery"
+        - $ref: "#/components/parameters/ReportStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Informe paginado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportResult" }
+        "403": { description: Informe fuera del alcance autorizado }
+        "404": { description: Informe desconocido }
+        "422": { description: Filtros inválidos }
+  /admin/reports/{report}/export:
+    get:
+      tags: [Reportes]
+      summary: Exporta el informe con los mismos filtros y alcance
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [pdf, xlsx] }
+        - $ref: "#/components/parameters/AreaIdQuery"
+        - $ref: "#/components/parameters/PositionIdQuery"
+        - $ref: "#/components/parameters/FromQuery"
+        - $ref: "#/components/parameters/ToQuery"
+        - $ref: "#/components/parameters/ReportStatus"
+      responses:
+        "200":
+          description: Archivo PDF o XLSX
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, example: private, no-store }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { description: Formato inválido o exportación fuera del límite }
+        "403": { description: Sin permiso de exportación o fuera del alcance }
 components:
   securitySchemes:
     cookieAuth:
@@ -906,6 +983,31 @@ components:
       in: cookie
       name: terra_session
   parameters:
+    ReportId:
+      name: report
+      in: path
+      required: true
+      schema: { type: string, enum: [workers, downloads, drive_connections, audit, organization] }
+    AreaIdQuery:
+      name: area_id
+      in: query
+      schema: { type: string, format: uuid }
+    PositionIdQuery:
+      name: position_id
+      in: query
+      schema: { type: string, format: uuid }
+    FromQuery:
+      name: from
+      in: query
+      schema: { type: string, format: date }
+    ToQuery:
+      name: to
+      in: query
+      schema: { type: string, format: date }
+    ReportStatus:
+      name: status
+      in: query
+      schema: { type: string }
     Page:
       name: page
       in: query
@@ -957,6 +1059,49 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    ReportDefinition:
+      type: object
+      properties:
+        id: { type: string, enum: [workers, downloads, drive_connections, audit, organization] }
+        title: { type: string }
+        description: { type: string }
+        uses_period: { type: boolean }
+        period_field: { type: string }
+        statuses:
+          type: array
+          items: { type: string }
+        scope: { type: string, enum: [institutional, operational] }
+    ReportColumn:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, int, bytes, date, datetime] }
+    ReportSummary:
+      type: object
+      properties:
+        label: { type: string }
+        value: { type: string }
+    ReportResult:
+      type: object
+      properties:
+        report: { type: string }
+        title: { type: string }
+        scope: { type: string, enum: [institutional, operational] }
+        period_label: { type: string }
+        area_label: { type: string }
+        columns:
+          type: array
+          items: { $ref: "#/components/schemas/ReportColumn" }
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        summary:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSummary" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
     Error:
       type: object
       required: [error]

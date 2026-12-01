@@ -10,7 +10,7 @@ sensible se valida en backend y se registra en auditoría.
 | General | Dashboard |
 | Organización | Trabajadores, Áreas y cargos |
 | Gestión documental | Conexiones Drive, Descargas, Trabajos |
-| Control institucional | Auditoría, Política |
+| Control institucional | Auditoría, Reportes, Política |
 | Cuenta y seguridad | Seguridad |
 
 ## Trabajadores
@@ -76,6 +76,13 @@ Drive en nombre del trabajador.
 
 El administrador dispone de auditoría institucional completa. Los eventos no
 incluyen contraseñas, tokens ni contenido documental.
+
+## Reportes
+
+Consulta y exporta los cinco informes institucionales: trabajadores, descargas,
+conexiones, auditoría completa y resumen organizacional. Puede filtrar por área,
+cargo, estado y periodo; la vista previa y la exportación comparten exactamente los
+mismos filtros. PDF y Excel se generan bajo demanda y toda exportación queda auditada.
 
 ## Política institucional
 

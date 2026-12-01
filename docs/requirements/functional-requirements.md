@@ -85,3 +85,14 @@ archivos se realiza desde los trabajos y snapshots.
 | RF-48 | Progreso real por bytes y tiempo real por WebSocket; REST como fuente de verdad y respaldo. | `/api/v1/realtime`, `download_job_progress` |
 | RF-49 | Auditoría de operaciones sensibles sin secretos ni contenido. | `audit_events` |
 | RF-50 | Panel del trabajador limitado a sus propios recursos. | Checks de propietario/solicitante |
+
+## Reportes institucionales
+
+| ID | Requisito | Implementación |
+|---|---|---|
+| RF-51 | Catálogo cerrado de informes: trabajadores, descargas, conexiones, auditoría y organización. | `reports.catalog` |
+| RF-52 | Permisos completos y operacionales independientes para consulta y exportación. | `admin.reports.*` en RBAC |
+| RF-53 | El alcance se resuelve en backend desde los permisos; el cliente no puede elevarlo. | `reports.Service.scopeFor` |
+| RF-54 | Vista previa y exportación comparten filtros, validación y alcance. | `reports.Service.Preview/Export` |
+| RF-55 | Exportaciones PDF/XLSX con cabeceras de descarga, límite explícito y auditoría `admin.report.exported`. | `reports.buildPDF`, `reports.buildXLSX` |
+| RF-56 | La auditoría operacional conserva allowlist y sanitización; el resumen organizacional es institucional. | `audit.Repository`, `reports.allowedForScope` |

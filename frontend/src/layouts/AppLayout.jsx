@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Building2,
   Database,
+  FileBarChart,
   FileClock,
   HardDrive,
   Home,
@@ -77,6 +78,7 @@ const adminNavGroups = [
     label: 'CONTROL INSTITUCIONAL',
     items: [
       { to: '/app/admin/audit', label: 'Auditoría', icon: ScrollText, permission: [PERMISSIONS.AUDIT_READ, PERMISSIONS.AUDIT_OPERATIONAL_READ] },
+      { to: '/app/admin/reports', label: 'Reportes', icon: FileBarChart, permission: [PERMISSIONS.REPORTS_READ, PERMISSIONS.REPORTS_OPERATIONAL_READ] },
       { to: '/app/admin/policy', label: 'Política', icon: KeyRound, permission: PERMISSIONS.POLICY_WRITE },
     ],
   },
