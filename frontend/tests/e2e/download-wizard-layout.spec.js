@@ -339,7 +339,11 @@ test('el selector de trabajadores ocupa el ancho disponible de la tarjeta', asyn
     expect(m.selected.x + m.selected.width).toBeLessThanOrEqual(m.section.x + m.section.width + 1)
     expect(m.pagination.x).toBeGreaterThanOrEqual(m.section.x - 1)
     expect(m.pagination.x + m.pagination.width).toBeLessThanOrEqual(m.section.x + m.section.width + 1)
-    expect(m.search.width).toBeLessThanOrEqual(m.results.width + 1)
+    expect(Math.abs(m.search.width - m.results.width), `buscador y resultados con igual ancho a ${width}px`).toBeLessThanOrEqual(2)
+    expect(Math.abs(m.search.x - m.results.x), `mismo borde izquierdo a ${width}px`).toBeLessThanOrEqual(2)
+    expect(Math.abs((m.search.x + m.search.width) - (m.results.x + m.results.width)), `mismo borde derecho a ${width}px`).toBeLessThanOrEqual(2)
+    expect(m.search.x).toBeGreaterThanOrEqual(m.section.x)
+    expect(m.search.x + m.search.width).toBeLessThanOrEqual(m.section.x + m.section.width + 1)
 
     const wanted = expectedColumns[width]
     if (Array.isArray(wanted)) {
@@ -367,5 +371,7 @@ test('el selector de trabajadores ocupa el ancho disponible de la tarjeta', asyn
     expect(m.docScroll, `sin scroll horizontal en oscuro a ${width}px`).toBeLessThanOrEqual(m.docClient + 1)
     expect(m.header.y).toBeLessThan(m.search.y)
     expect(m.search.y).toBeLessThan(m.results.y)
+    expect(Math.abs(m.search.width - m.results.width), `buscador y resultados con igual ancho en oscuro a ${width}px`).toBeLessThanOrEqual(2)
+    expect(Math.abs(m.search.x - m.results.x), `mismo borde izquierdo en oscuro a ${width}px`).toBeLessThanOrEqual(2)
   }
 })

@@ -167,7 +167,7 @@ export default function DownloadWizardPage() {
               <p className="mt-1 text-sm text-slate-500">Solo se muestran trabajadores activos con área y cargo asignados.</p>
             </header>
 
-            <div data-testid="worker-search-area" className="w-full max-w-2xl">
+            <div data-testid="worker-search-area" className="w-full min-w-0">
               <Field label="Buscar trabajador" htmlFor="worker-search">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
