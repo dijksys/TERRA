@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { api } from '../../services/api'
-import { Alert, Button, Card, CardBody, DetailRow, Field, Input, PageHeader, Spinner } from '../../components/ui'
+import { Alert, Button, Card, CardBody, DetailRow, Field, PageHeader, PasswordInput, Spinner } from '../../components/ui'
 import { StatusBadge } from '../../features/downloads/StatusBadge'
 import { formatDate } from '../../utils/format'
 
@@ -130,9 +130,8 @@ export default function SecurityPage() {
               {success ? <Alert tone="success">{success}</Alert> : null}
               <form onSubmit={submit} noValidate className="space-y-4">
                 <Field label="Contraseña actual" htmlFor="current_password" error={errors.current_password}>
-                  <Input
+                  <PasswordInput
                     id="current_password"
-                    type="password"
                     autoComplete="current-password"
                     value={form.current_password}
                     onChange={(e) => update('current_password', e.target.value)}
@@ -141,9 +140,8 @@ export default function SecurityPage() {
                 </Field>
                 <div className="grid gap-4 @sm:grid-cols-2">
                   <Field label="Nueva contraseña" htmlFor="new_password" error={errors.new_password} hint="Mínimo 12 caracteres.">
-                    <Input
+                    <PasswordInput
                       id="new_password"
-                      type="password"
                       autoComplete="new-password"
                       value={form.new_password}
                       onChange={(e) => update('new_password', e.target.value)}
@@ -151,9 +149,8 @@ export default function SecurityPage() {
                     />
                   </Field>
                   <Field label="Confirmar contraseña" htmlFor="confirm" error={errors.confirm}>
-                    <Input
+                    <PasswordInput
                       id="confirm"
-                      type="password"
                       autoComplete="new-password"
                       value={form.confirm}
                       onChange={(e) => update('confirm', e.target.value)}

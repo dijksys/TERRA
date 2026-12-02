@@ -1,5 +1,6 @@
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, X } from 'lucide-react'
 
 export function PageHeader({ title, description, actions, descriptionClassName = 'max-w-2xl' }) {
   return (
@@ -52,6 +53,34 @@ export function Field({ label, htmlFor, error, hint, children }) {
 
 export function Input({ id, error, className = '', ...props }) {
   return <input id={id} className={`input ${error ? 'border-red-400' : ''} ${className}`} {...props} />
+}
+
+export function PasswordInput({ id, error, className = '', disabled = false, ...props }) {
+  const generatedId = useId()
+  const inputId = id || generatedId
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="relative min-w-0">
+      <input
+        id={inputId}
+        type={visible ? 'text' : 'password'}
+        className={`input pr-11 ${error ? 'border-red-400' : ''} ${className}`}
+        disabled={disabled}
+        {...props}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((current) => !current)}
+        disabled={disabled}
+        aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        aria-pressed={visible}
+        aria-controls={inputId}
+        className="absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {visible ? <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" /> : <Eye className="h-[18px] w-[18px]" aria-hidden="true" />}
+      </button>
+    </div>
+  )
 }
 
 export function Textarea({ id, error, className = '', ...props }) {

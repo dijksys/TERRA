@@ -37,6 +37,40 @@ test('el login mantiene la jerarquía vertical y no desborda', async ({ page }) 
     await expect(page.getByRole('heading', { name: 'Trabajadores' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Administración' })).toBeVisible()
     await expect(page.getByPlaceholder('Usuario')).toHaveValue('')
+    await expect(page.getByText('TERRA', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Gestión documental')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
+
+    const password = page.locator('#password')
+    await password.fill('ClaveVisible-123')
+    await page.getByRole('button', { name: 'Mostrar contraseña' }).click()
+    await expect(password).toHaveAttribute('type', 'text')
+    await expect(password).toHaveValue('ClaveVisible-123')
+    const geometry = await page.evaluate(() => {
+      const input = document.querySelector('#password')
+      const button = input.parentElement.querySelector('button[aria-controls="password"]')
+      const inputBox = input.getBoundingClientRect()
+      const buttonBox = button.getBoundingClientRect()
+      return {
+        paddingRight: parseFloat(getComputedStyle(input).paddingRight),
+        buttonWidth: buttonBox.width,
+        inside: buttonBox.left >= inputBox.left && buttonBox.right <= inputBox.right + 1,
+      }
+    })
+    expect(geometry.inside).toBeTruthy()
+    expect(geometry.paddingRight).toBeGreaterThanOrEqual(geometry.buttonWidth)
+    await page.getByRole('button', { name: 'Ocultar contraseña' }).click()
+    await expect(password).toHaveAttribute('type', 'password')
+
+    if (width >= 1024) {
+      const contentCenter = await page.evaluate(() => {
+        const content = document.querySelector('main > div')
+        const rect = content.getBoundingClientRect()
+        return (rect.top + rect.bottom) / 2
+      })
+      const viewportCenter = (await page.viewportSize()).height / 2
+      expect(Math.abs(contentCenter - viewportCenter), `centrado a ${width}px`).toBeLessThanOrEqual(90)
+    }
 
     const workers = await page.getByRole('heading', { name: 'Trabajadores' }).boundingBox()
     const admin = await page.getByRole('heading', { name: 'Administración' }).boundingBox()
@@ -68,5 +102,9 @@ test('el login mantiene la jerarquía vertical y no desborda', async ({ page }) 
   await page.evaluate(() => localStorage.setItem('terra-theme', 'dark'))
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible()
+  await page.locator('#password').fill('Oscura-123')
+  await page.getByRole('button', { name: 'Mostrar contraseña' }).click()
+  await expect(page.locator('#password')).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Ocultar contraseña' }).click()
   await page.screenshot({ path: '/tmp/terra-login-dark-1440.png' })
 })

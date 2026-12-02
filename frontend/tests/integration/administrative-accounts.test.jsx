@@ -117,6 +117,14 @@ describe('gestión de cuentas administrativas', () => {
     fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'Nuevo.Usuario' } })
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'ClaveSegura-12345' } })
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'ClaveSegura-12345' } })
+    const [revealPassword, revealConfirmation] = screen.getAllByRole('button', { name: 'Mostrar contraseña' })
+    fireEvent.click(revealPassword)
+    expect(screen.getByLabelText('Contraseña')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('Confirmar contraseña')).toHaveAttribute('type', 'password')
+    fireEvent.click(revealConfirmation)
+    expect(screen.getByLabelText('Confirmar contraseña')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('Contraseña')).toHaveValue('ClaveSegura-12345')
+    expect(screen.getByLabelText('Confirmar contraseña')).toHaveValue('ClaveSegura-12345')
     fireEvent.click(screen.getByRole('button', { name: /Crear cuenta/i }))
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/accounts', {

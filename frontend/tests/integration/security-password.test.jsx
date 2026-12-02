@@ -60,6 +60,32 @@ describe('SecurityPage y credenciales locales', () => {
     expect(screen.queryByLabelText('Contraseña actual')).not.toBeInTheDocument()
   })
 
+  it('mantiene controles de visibilidad independientes sin alterar las contraseñas', () => {
+    render(<SecurityPage />)
+    const current = screen.getByLabelText('Contraseña actual')
+    const next = screen.getByLabelText('Nueva contraseña')
+    const confirm = screen.getByLabelText('Confirmar contraseña')
+    fireEvent.change(current, { target: { value: 'Actual-123456' } })
+    fireEvent.change(next, { target: { value: 'Nueva-123456' } })
+    fireEvent.change(confirm, { target: { value: 'Nueva-123456' } })
+
+    const [showCurrent, showNext, showConfirm] = screen.getAllByRole('button', { name: 'Mostrar contraseña' })
+    fireEvent.click(showCurrent)
+    expect(current).toHaveAttribute('type', 'text')
+    expect(next).toHaveAttribute('type', 'password')
+    expect(confirm).toHaveAttribute('type', 'password')
+    expect(current).toHaveValue('Actual-123456')
+    expect(next).toHaveValue('Nueva-123456')
+
+    fireEvent.click(showNext)
+    fireEvent.click(showConfirm)
+    expect(current).toHaveAttribute('type', 'text')
+    expect(next).toHaveAttribute('type', 'text')
+    expect(confirm).toHaveAttribute('type', 'text')
+    expect(current).toHaveAttribute('autocomplete', 'current-password')
+    expect(next).toHaveAttribute('autocomplete', 'new-password')
+  })
+
   it('envía el cambio y actualiza el contexto', async () => {
     setRole('moderator')
     api.post.mockResolvedValue({ status: 'password_changed' })

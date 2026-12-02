@@ -133,6 +133,45 @@ describe('LoginPage y ciclo de Turnstile', () => {
     expect(renderMock).toHaveBeenCalledTimes(1)
   })
 
+  it('elimina el encabezado de marca y ofrece control de visibilidad de contraseña', async () => {
+    const options = await renderLogin()
+    expect(screen.queryByText('TERRA', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('Gestión documental')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Trabajadores' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Administración' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeInTheDocument()
+
+    const password = screen.getByLabelText('Contraseña')
+    const reveal = screen.getByRole('button', { name: 'Mostrar contraseña' })
+    fireEvent.change(password, { target: { value: 'ClaveVisible-123' } })
+    fireEvent.click(reveal)
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('ClaveVisible-123')
+    expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
+    expect(password).toHaveAttribute('type', 'password')
+
+    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'admin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+    act(() => options.callback('token-visible'))
+    api.post.mockResolvedValueOnce({
+      user: adminUser,
+      permissions: ADMIN_PERMISSIONS,
+      has_local_credentials: true,
+      must_rotate_password: false,
+      pending_profile: false,
+    })
+    submit()
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/auth/admin/login', {
+        username: 'admin',
+        password: 'ClaveVisible-123',
+        turnstile_token: 'token-visible',
+      }),
+    )
+  })
+
   it('usa un token nuevo en cada intento fallido consecutivo', async () => {
     const options = await renderLogin()
     fillCredentials()

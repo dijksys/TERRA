@@ -108,7 +108,7 @@ test('contraseña incorrecta reinicia Turnstile y el segundo intento usa un toke
   await page.evaluate(() => window.__turnstileOptions.callback('token-1'))
 
   await page.getByLabel('Usuario').fill('admin')
-  await page.getByLabel('Contraseña').fill('incorrecta')
+  await page.getByLabel('Contraseña', { exact: true }).fill('incorrecta')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
 
   await expect(page.getByText('Usuario o contraseña incorrectos.')).toBeVisible()
@@ -127,7 +127,7 @@ test('contraseña incorrecta reinicia Turnstile y el segundo intento usa un toke
 
   // Nuevo token tras la nueva verificación.
   await page.evaluate(() => window.__turnstileOptions.callback('token-2'))
-  await page.getByLabel('Contraseña').fill('correcta')
+  await page.getByLabel('Contraseña', { exact: true }).fill('correcta')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
 
   await expect(page).toHaveURL(/\/app\/admin$/)

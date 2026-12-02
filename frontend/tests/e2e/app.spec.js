@@ -9,8 +9,9 @@ test('la página de acceso se renderiza sin sesión', async ({ page, context }) 
   await expect(page.getByLabel('Usuario')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Trabajadores' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Administración' })).toBeVisible()
-  await expect(page.getByText('Gestión documental', { exact: true })).toBeVisible()
-  await expect(page.locator('header').getByText('TERRA', { exact: true })).toBeVisible()
+  await expect(page.getByText('Gestión documental', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('TERRA', { exact: true })).toHaveCount(0)
+  await expect(page.locator('header')).toHaveCount(0)
   await expect(page.getByText('Respaldo documental institucional, con trazabilidad y control.')).toHaveCount(0)
   await expect(page.getByText('Acceda al sistema utilizando su cuenta institucional o sus credenciales administrativas.')).toHaveCount(0)
   await expect(page.getByText('Utilice su cuenta personal de Google autorizada por la institución.')).toHaveCount(0)
@@ -89,7 +90,7 @@ test('Inter se carga localmente y se aplica a toda la interfaz', async ({ page, 
     return document.fonts.check('16px Inter')
   })
   expect(loaded).toBeTruthy()
-  for (const selector of ['body', 'h1', 'h2', 'input', 'button', 'label']) {
+  for (const selector of ['body', 'h1', 'h3', 'input', 'button', 'label']) {
     const family = await page.locator(selector).first().evaluate((element) => getComputedStyle(element).fontFamily)
     expect(family, selector).toContain('Inter')
   }

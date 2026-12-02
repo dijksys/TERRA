@@ -136,7 +136,7 @@ for (const [index, { role, permissions }] of accounts.entries()) {
     await page.evaluate(() => window.__turnstileOptions.callback('token-login'))
 
     await page.getByLabel('Usuario').fill(role)
-    await page.getByLabel('Contraseña').fill('InicialSegura-123')
+    await page.getByLabel('Contraseña', { exact: true }).fill('InicialSegura-123')
     await page.getByRole('button', { name: 'Iniciar sesión' }).click()
 
     await expect(page).toHaveURL(/\/app\/security$/)

@@ -7,6 +7,7 @@ import {
   EmptyState,
   Field,
   Input,
+  PasswordInput,
   LoadingBlock,
   Modal,
   Pagination,
@@ -316,12 +317,12 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Contraseña" htmlFor="account-password" error={fieldErrors.password}
               hint="Mínimo 12 caracteres. No se recorta ni se registra.">
-              <Input id="account-password" type="password" value={form.password}
+              <PasswordInput id="account-password" value={form.password}
                 onChange={(e) => update('password', e.target.value)}
                 error={fieldErrors.password} autoComplete="new-password" />
             </Field>
             <Field label="Confirmar contraseña" htmlFor="account-password-confirmation" error={fieldErrors.password_confirmation}>
-              <Input id="account-password-confirmation" type="password" value={form.password_confirmation}
+              <PasswordInput id="account-password-confirmation" value={form.password_confirmation}
                 onChange={(e) => update('password_confirmation', e.target.value)}
                 error={fieldErrors.password_confirmation} autoComplete="new-password" />
             </Field>

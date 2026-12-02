@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../app/AuthContext'
 import { api } from '../services/api'
-import { Alert, Button, Field, Input, Spinner } from '../components/ui'
+import { Alert, Button, Field, Input, PasswordInput, Spinner } from '../components/ui'
 import { Turnstile } from '../features/auth/Turnstile'
 import { LEGAL_LINKS } from '../features/legal/links'
 
@@ -79,18 +79,8 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center bg-shell px-4 py-8 sm:justify-center sm:px-6 sm:py-10">
       <div className="w-full max-w-[460px]">
-        <header className="mb-6 flex items-center justify-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-700 text-lg font-semibold text-white shadow-sm">
-            T
-          </span>
-          <div className="text-left">
-            <h1 className="text-lg font-semibold tracking-tight text-slate-900">TERRA</h1>
-            <p className="text-sm text-slate-500">Gestión documental</p>
-          </div>
-        </header>
-
         <section className="rounded-[20px] border border-slate-200 bg-card p-6 shadow-sm sm:p-8">
-          <h2 className="text-center text-2xl font-semibold tracking-tight text-slate-900">Iniciar sesión</h2>
+          <h1 className="text-center text-2xl font-semibold tracking-tight text-slate-900">Iniciar sesión</h1>
 
           {error ? (
             <div className="mt-5">
@@ -130,9 +120,8 @@ export default function LoginPage() {
                 />
               </Field>
               <Field label="Contraseña" htmlFor="password" error={fieldErrors.password}>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   autoComplete="current-password"
                   value={form.password}
                   onChange={(e) => update('password', e.target.value)}
