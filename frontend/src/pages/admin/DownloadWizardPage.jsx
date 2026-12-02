@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, CloudDownload, HardDrive, Play, Search, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, HardDrive, Play, Search, ShieldAlert } from 'lucide-react'
 import { api, queryString } from '../../services/api'
 import {
   Alert,
@@ -425,21 +425,17 @@ export default function DownloadWizardPage() {
       </Card>
 
       {!policy ? (
-        <div className="flex items-start gap-2 text-sm text-slate-500">
-          <AlertTriangle className="mt-0.5 h-4 w-4" />
-          <span>
-            No hay política publicada. Publique una versión aprobada en{' '}
-            <button type="button" className="font-medium text-brand-700 underline" onClick={() => navigate('/app/admin/policy')}>
-              Política institucional
-            </button>.
-          </span>
-        </div>
+        <p className="text-sm text-slate-500">
+          No hay política publicada. Publique una versión aprobada en{' '}
+          <button type="button" className="font-medium text-brand-700 underline" onClick={() => navigate('/app/admin/policy')}>
+            Política institucional
+          </button>.
+        </p>
       ) : null}
 
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <CloudDownload className="h-4 w-4" /> Los archivos se descargan de forma asíncrona con límites de velocidad y
-        capacidad configurados por la institución.
-      </div>
+      <p className="text-xs text-slate-500">
+        Los archivos se descargan de forma asíncrona con límites de velocidad y capacidad configurados por la institución.
+      </p>
     </div>
   )
 }

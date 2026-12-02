@@ -203,6 +203,29 @@ describe('Selector remoto de trabajadores', () => {
     expect(await screen.findByText('Conexión y política vigentes. Puede iniciar el snapshot.')).toBeInTheDocument()
   })
 
+  it('conserva los avisos sin iconos decorativos', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === `/admin/users/${worker.id}`) return Promise.resolve({ user: worker, organization_history: [] })
+      if (path.endsWith('/drive/connection')) return Promise.resolve({ connection, policy: null })
+      return defaultGet(path)
+    })
+    renderWizard(`/app/admin/downloads?worker=${worker.id}`)
+
+    const policyMessage = await screen.findByText(/No hay política publicada/)
+    const policyNotice = policyMessage.closest('p')
+    expect(policyNotice).toHaveTextContent('No hay política publicada. Publique una versión aprobada en Política institucional.')
+    expect(within(policyNotice).getByRole('button', { name: 'Política institucional' })).toBeInTheDocument()
+    expect(policyNotice.querySelector('svg')).toBeNull()
+
+    const asyncMessage = screen.getByText(/Los archivos se descargan de forma asíncrona/)
+    const asyncNotice = asyncMessage.closest('p')
+    expect(asyncNotice).toHaveTextContent(
+      'Los archivos se descargan de forma asíncrona con límites de velocidad y capacidad configurados por la institución.',
+    )
+    expect(asyncNotice.querySelector('svg')).toBeNull()
+    expect(document.querySelector('.lucide-alert-triangle, .lucide-cloud-download, .lucide-arrow-right')).toBeNull()
+  })
+
   it('cambiar de trabajador limpia archivos y carpetas seleccionados', async () => {
     renderWizard()
     await screen.findByText('María Rodríguez')
