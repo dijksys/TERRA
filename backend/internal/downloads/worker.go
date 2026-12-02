@@ -476,18 +476,18 @@ func (w *Worker) scanFileRoot(ctx context.Context, job *Job, api *drive.API, job
 		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "El archivo ya no existe en Google Drive.")
 	}
 	if file.Trashed {
-		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "El archivo está en la papelera de Google Drive.")
+		return w.skipFileRoot(ctx, job, root, file, "source_missing", "El archivo está en la papelera de Google Drive.")
 	}
 	if file.MimeType == drive.MimeFolder || file.IsShortcut {
-		return w.skipFileRoot(ctx, job, root, nil, "invalid_root", "La raíz seleccionada ya no es un archivo descargable.")
+		return w.skipFileRoot(ctx, job, root, file, "invalid_root", "La raíz seleccionada ya no es un archivo descargable.")
 	}
 
 	chain, err := api.PathToRoot(ctx, root.GoogleFileID)
 	if err != nil {
-		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "No se pudo resolver la ruta del archivo.")
+		return w.skipFileRoot(ctx, job, root, file, "source_missing", "No se pudo resolver la ruta del archivo.")
 	}
 	if len(chain) == 0 || chain[len(chain)-1].ID != root.GoogleFileID {
-		return w.skipFileRoot(ctx, job, root, nil, "source_missing", "Google Drive no devolvió el archivo esperado.")
+		return w.skipFileRoot(ctx, job, root, file, "source_missing", "Google Drive no devolvió el archivo esperado.")
 	}
 	for i := 0; i < len(chain)-1; i++ {
 		if rootFolders[chain[i].ID] {

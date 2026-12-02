@@ -371,7 +371,11 @@ paths:
     get:
       tags: [Trabajos]
       summary: Exporta el manifiesto completo del trabajo
-      description: Incluye todos los elementos, sin depender de la página ni del filtro de estado de la interfaz.
+      description: |
+        Incluye todos los elementos, sin depender de la página ni del filtro de estado de la interfaz.
+        CSV y PDF generan obligatoriamente `download_job.items.exported` antes de iniciar la
+        respuesta. El evento acredita que el servidor generó el manifiesto y persistió su
+        auditoría, no que el navegador haya recibido todos los bytes.
       parameters:
         - $ref: "#/components/parameters/JobId"
         - name: format
@@ -392,8 +396,10 @@ paths:
             application/pdf:
               schema: { type: string, format: binary }
         "400": { description: Formato inválido o límite de exportación superado }
-        "403": { description: Sin acceso al trabajo }
-        "404": { description: Trabajo no encontrado }
+        "403": { description: Trabajo fuera del alcance autorizado }
+        "404": { description: Trabajo inexistente }
+        "429": { description: Límite de solicitudes excedido }
+        "500": { description: Fallo al generar el manifiesto o al persistir la auditoría obligatoria }
   /download-jobs/{id}/cancel:
     post:
       tags: [Trabajos]

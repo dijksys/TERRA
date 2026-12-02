@@ -190,7 +190,8 @@ func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID
 		ON CONFLICT (drive_connection_id, google_file_id) DO UPDATE SET
 			name=EXCLUDED.name, mime_type=EXCLUDED.mime_type, size_bytes=EXCLUDED.size_bytes,
 			created_time=EXCLUDED.created_time, modified_time=EXCLUDED.modified_time,
-			md5_checksum=EXCLUDED.md5_checksum, web_view_link=EXCLUDED.web_view_link,
+			md5_checksum=EXCLUDED.md5_checksum,
+			web_view_link=COALESCE(EXCLUDED.web_view_link, drive_nodes.web_view_link),
 			description=EXCLUDED.description, starred=EXCLUDED.starred, shared=EXCLUDED.shared,
 			can_download=EXCLUDED.can_download, trashed=EXCLUDED.trashed,
 			is_shortcut=EXCLUDED.is_shortcut, shortcut_target_id=EXCLUDED.shortcut_target_id,

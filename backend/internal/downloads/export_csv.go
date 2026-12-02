@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"time"
+	"unicode"
 
 	"terra/internal/platform/apperr"
 )
@@ -43,7 +44,7 @@ func writeCSVManifest(w io.Writer, ctx context.Context, s *Service, job *Job, li
 		}
 		row := []string{
 			job.ID.String(), item.ID.String(), item.DriveNodeID.String(), item.GoogleFileID,
-			storedID, csvSafe(item.Name), csvSafe(item.DownloadedFileName), item.MimeType, item.Status,
+			storedID, csvSafe(item.Name), csvSafe(item.DownloadedFileName), csvSafe(item.MimeType), item.Status,
 			item.SourceWebViewLink, size, item.SHA256, strconv.Itoa(item.AttemptCount),
 			manifestTime(item.StartedAt, s.cfg.Timezone), manifestTime(item.FinishedAt, s.cfg.Timezone),
 		}
@@ -68,9 +69,23 @@ func csvSafe(value string) string {
 	if value == "" {
 		return value
 	}
-	switch value[0] {
-	case '=', '+', '-', '@', '\t', '\r':
+	runes := []rune(value)
+	switch runes[0] {
+	case '\t', '\r', '\n':
 		return "'" + value
+	}
+	if unicode.IsControl(runes[0]) {
+		return "'" + value
+	}
+	index := 0
+	for index < len(runes) && unicode.IsSpace(runes[index]) {
+		index++
+	}
+	if index < len(runes) {
+		switch runes[index] {
+		case '=', '+', '-', '@':
+			return "'" + value
+		}
 	}
 	return value
 }

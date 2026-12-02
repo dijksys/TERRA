@@ -441,6 +441,15 @@ test('presenta las exportaciones de reportes con formato, alcance y sin secretos
   await expect(dialog.getByText('token-no-visible')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Cerrar detalle de auditoría' }).click()
 
+  dialog = await openDetail(page, 'Manifiesto de trabajo exportado')
+  await expect(dialog.getByText('Trabajos de descarga').first()).toBeVisible()
+  await expect(dialog.getByText('Tra Bajador')).toBeVisible()
+  await expect(dialog.getByText('CSV', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('12', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('10', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/eeeeeeee/).first()).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cerrar detalle de auditoría' }).click()
+
   await page.unroute('**/api/v1/**')
   await mockAudit(page, 'moderator', operationalEvents)
   await page.reload()
@@ -450,4 +459,10 @@ test('presenta las exportaciones de reportes con formato, alcance y sin secretos
   await expect(dialog.getByText('Excel (XLSX)', { exact: true })).toBeVisible()
   await expect(dialog.getByText('Operacional', { exact: true })).toBeVisible()
   await expect(dialog.getByText('token-no-visible')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cerrar detalle de auditoría' }).click()
+
+  dialog = await openDetail(page, 'Manifiesto de trabajo exportado')
+  await expect(dialog.getByText('Trabajos de descarga').first()).toBeVisible()
+  await expect(dialog.getByText('CSV', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('12', { exact: true })).toBeVisible()
 })

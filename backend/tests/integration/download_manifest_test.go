@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -172,6 +174,9 @@ func TestDownloadManifestCSVIncludesAllItemsAndOriginalURLs(t *testing.T) {
 		t.Fatal("el CSV no neutralizó la inyección de fórmula")
 	}
 	var events int
+	var actor uuid.UUID
+	var targetType, targetID string
+	var metadata []byte
 	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events
 		WHERE action='download_job.items.exported' AND target_id=$1`, f.jobID.String()).Scan(&events); err != nil {
 		t.Fatal(err)
@@ -179,10 +184,16 @@ func TestDownloadManifestCSVIncludesAllItemsAndOriginalURLs(t *testing.T) {
 	if events != 1 {
 		t.Fatalf("eventos de auditoría=%d", events)
 	}
-	var metadata []byte
-	if err := f.pool.QueryRow(context.Background(), `SELECT metadata_json FROM audit_events
-		WHERE action='download_job.items.exported' ORDER BY id DESC LIMIT 1`).Scan(&metadata); err != nil {
+	if err := f.pool.QueryRow(context.Background(), `SELECT actor_user_id, target_type, target_id, metadata_json
+		FROM audit_events WHERE action='download_job.items.exported' ORDER BY id DESC LIMIT 1`).
+		Scan(&actor, &targetType, &targetID, &metadata); err != nil {
 		t.Fatal(err)
+	}
+	var meta map[string]any
+	_ = json.Unmarshal(metadata, &meta)
+	if actor != f.workerID || targetType != "download_job" || targetID != f.jobID.String() ||
+		meta["format"] != "csv" || meta["records"] != float64(3) || meta["links_available"] != float64(2) {
+		t.Fatalf("evento CSV inesperado: actor=%s target=%s/%s meta=%v", actor, targetType, targetID, meta)
 	}
 	if strings.Contains(string(metadata), "drive.google.com") || strings.Contains(string(metadata), "refresh") {
 		t.Fatalf("la auditoría expuso una URL o credencial: %s", metadata)
@@ -215,24 +226,65 @@ func TestDownloadManifestPDFContainsClickableOriginalLinks(t *testing.T) {
 	if !strings.Contains(raw, "Manifiesto de archivos") || !strings.Contains(raw, "Reporte, \"A\".pdf") {
 		t.Fatal("el PDF no incluye título o nombre con caracteres especiales")
 	}
+	var actor uuid.UUID
+	var targetType, targetID string
+	var metadata []byte
+	if err := f.pool.QueryRow(context.Background(), `SELECT actor_user_id, target_type, target_id, metadata_json
+		FROM audit_events WHERE action='download_job.items.exported' ORDER BY id DESC LIMIT 1`).
+		Scan(&actor, &targetType, &targetID, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	_ = json.Unmarshal(metadata, &meta)
+	if actor != f.adminID || targetType != "download_job" || targetID != f.jobID.String() ||
+		meta["format"] != "pdf" || meta["records"] != float64(3) || meta["links_available"] != float64(2) {
+		t.Fatalf("evento PDF inesperado: actor=%s target=%s/%s meta=%v", actor, targetType, targetID, meta)
+	}
+	if strings.Contains(string(metadata), "drive.google.com") || strings.Contains(string(metadata), "refresh") {
+		t.Fatalf("la auditoría PDF expuso una URL o credencial: %s", metadata)
+	}
 }
 
-func TestDownloadManifestRejectsInvalidFormatAndFailedAudit(t *testing.T) {
+func TestDownloadManifestRejectsInvalidFormatAndUnknownJob(t *testing.T) {
 	f := newManifestFixture(t)
 	if status, _, _ := f.export(t, f.workerID, "xlsx"); status != http.StatusBadRequest {
 		t.Fatalf("formato inválido status=%d", status)
 	}
-	if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events RENAME TO audit_events_manifest_backup`); err != nil {
-		t.Fatal(err)
+	random := uuid.New()
+	rec := f.serve(t, http.HandlerFunc(f.handler.ExportItems), f.workerID, http.MethodGet,
+		"/api/v1/download-jobs/"+random.String()+"/items/export?format=csv", "", map[string]string{"id": random.String()})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("UUID manipulado status=%d", rec.Code)
 	}
-	defer func() {
-		if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events_manifest_backup RENAME TO audit_events`); err != nil {
-			t.Fatalf("restaurar auditoría: %v", err)
-		}
-	}()
-	status, _, body := f.export(t, f.workerID, "csv")
-	if status != http.StatusInternalServerError || strings.Contains(string(body), "google_file_id") {
-		t.Fatalf("exportación sin auditoría: status=%d", status)
+}
+
+func TestDownloadManifestAuditFailureDoesNotDeliverFiles(t *testing.T) {
+	for _, format := range []string{"csv", "pdf"} {
+		t.Run(format, func(t *testing.T) {
+			f := newManifestFixture(t)
+			before, _ := filepath.Glob(filepath.Join(os.TempDir(), "terra-manifest-*.csv"))
+			if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events RENAME TO audit_events_manifest_backup`); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if _, err := f.pool.Exec(context.Background(), `ALTER TABLE audit_events_manifest_backup RENAME TO audit_events`); err != nil {
+					t.Fatalf("restaurar auditoría: %v", err)
+				}
+			}()
+			status, _, body := f.export(t, f.workerID, format)
+			if status != http.StatusInternalServerError {
+				t.Fatalf("status=%d, se esperaba 500", status)
+			}
+			text := string(body)
+			if strings.HasPrefix(text, "%PDF") || strings.Contains(text, "google_file_id") ||
+				strings.Contains(text, "audit_events") || strings.Contains(text, "SQLSTATE") {
+				t.Fatalf("se filtró o entregó contenido: %q", text[:min(len(text), 200)])
+			}
+			after, _ := filepath.Glob(filepath.Join(os.TempDir(), "terra-manifest-*.csv"))
+			if len(after) > len(before) {
+				t.Fatalf("quedaron archivos temporales: %v", after)
+			}
+		})
 	}
 }
 
@@ -311,5 +363,89 @@ func TestCreateItemPreservesHistoricalSourceLink(t *testing.T) {
 	}
 	if columnDefault != nil {
 		t.Fatalf("la migración 0012 añadió un default inesperado: %v", *columnDefault)
+	}
+}
+
+func TestDownloadManifestAuditVisibilityByRole(t *testing.T) {
+	f := newManifestFixture(t)
+	if status, _, _ := f.export(t, f.adminID, "csv"); status != http.StatusOK {
+		t.Fatalf("export admin=%d", status)
+	}
+	if status, _, _ := f.export(t, f.readOnlyID, "pdf"); status != http.StatusOK {
+		t.Fatalf("export solo lectura=%d", status)
+	}
+	if status, _, _ := f.export(t, f.moderatorID, "csv"); status != http.StatusOK {
+		t.Fatalf("export moderador=%d", status)
+	}
+	if status, _, _ := f.export(t, f.workerID, "csv"); status != http.StatusOK {
+		t.Fatalf("export trabajador=%d", status)
+	}
+
+	for _, actor := range []uuid.UUID{f.adminID, f.readOnlyID, f.moderatorID} {
+		status, payload, raw := listAudit(t, f.accountFixture, actor, "?page=1&page_size=100&action=download_job.items.exported")
+		if status != http.StatusOK || payload.Pagination.Total != 4 || len(payload.Data) != 4 {
+			t.Fatalf("auditoría actor %s: status=%d total=%d len=%d", actor, status, payload.Pagination.Total, len(payload.Data))
+		}
+		for _, event := range payload.Data {
+			if event.TargetType != "download_job" || event.TargetID != f.jobID.String() {
+				t.Fatalf("objetivo inesperado: %+v", event)
+			}
+			if event.Metadata["format"] == nil || event.Metadata["records"] == nil || event.Metadata["links_available"] == nil {
+				t.Fatalf("metadatos incompletos: %+v", event.Metadata)
+			}
+			if _, exists := event.Metadata["url"]; exists {
+				t.Fatal("la auditoría expuso una URL")
+			}
+		}
+		if strings.Contains(raw, "drive.google.com") || strings.Contains(raw, "refresh_token") {
+			t.Fatalf("auditoría %s expuso datos sensibles", actor)
+		}
+	}
+	status, page, _ := listAudit(t, f.accountFixture, f.adminID, "?page=1&page_size=1&action=download_job.items.exported")
+	if status != http.StatusOK || page.Pagination.Total != 4 || len(page.Data) != 1 {
+		t.Fatalf("paginación auditoría: status=%d total=%d len=%d", status, page.Pagination.Total, len(page.Data))
+	}
+	if status, _, _ := listAudit(t, f.accountFixture, f.workerID, "?page=1&page_size=10"); status != http.StatusForbidden {
+		t.Fatalf("trabajador auditoría status=%d", status)
+	}
+}
+
+func TestDriveNodePreservesLastValidWebViewLink(t *testing.T) {
+	f := newManifestFixture(t)
+	ctx := context.Background()
+	repo := drivepkg.NewRepository(f.pool)
+	original := "https://drive.google.com/file/d/preserve/view?usp=drivesdk&authuser=0"
+	if _, err := repo.UpsertNode(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "preserve", Name: "Preservar.pdf", MimeType: "application/pdf", WebViewLink: original,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.UpsertNode(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "preserve", Name: "Preservar.pdf", MimeType: "application/pdf",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	node, err := repo.GetNode(ctx, f.connID, "preserve")
+	if err != nil || node.WebViewLink != original {
+		t.Fatalf("el enlace se perdió al omitir webViewLink: %+v err=%v", node, err)
+	}
+	updated := "https://drive.google.com/file/d/preserve/view?usp=sharing"
+	if _, err := repo.UpsertNode(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "preserve", Name: "Preservar.pdf", MimeType: "application/pdf", WebViewLink: updated,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	node, _ = repo.GetNode(ctx, f.connID, "preserve")
+	if node.WebViewLink != updated {
+		t.Fatalf("no se actualizó el enlace válido: %q", node.WebViewLink)
+	}
+	if _, err := repo.UpsertNode(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "preserve", Name: "Preservar.pdf", MimeType: "application/pdf", WebViewLink: "https://evil.example/x",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	node, _ = repo.GetNode(ctx, f.connID, "preserve")
+	if node.WebViewLink != updated {
+		t.Fatalf("un enlace inválido sustituyó al válido: %q", node.WebViewLink)
 	}
 }

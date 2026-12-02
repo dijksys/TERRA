@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"bytes"
+	"encoding/csv"
 	"fmt"
 	"strings"
 	"testing"
@@ -59,7 +60,10 @@ func TestManifestPDFMultiPageLinksAndSpanishCharacters(t *testing.T) {
 }
 
 func TestCSVSafePreventsFormulaInjection(t *testing.T) {
-	for _, value := range []string{"=1+1", "+cmd", "-2+3", "@SUM", "\tvalor", "\rvalor"} {
+	for _, value := range []string{
+		"=1+1", "   =1+1", "\t=1+1", "\n=1+1", "\r=1+1", "\u00a0=1+1", "\u2003+1",
+		"+cmd", "-2+3", "@SUM", "\tvalor", "\rvalor",
+	} {
 		if got := csvSafe(value); !strings.HasPrefix(got, "'") {
 			t.Fatalf("%q no fue neutralizado: %q", value, got)
 		}
@@ -68,7 +72,20 @@ func TestCSVSafePreventsFormulaInjection(t *testing.T) {
 	if got := csvSafe(url); got != url {
 		t.Fatalf("la URL se modificó: %q", got)
 	}
-	if !bytes.Contains([]byte(csvSafe("texto")), []byte("texto")) {
-		t.Fatal("texto normal alterado")
+	normal := "  Informe normal.pdf"
+	if got := csvSafe(normal); got != normal {
+		t.Fatalf("texto normal alterado: %q", got)
+	}
+	var buffer bytes.Buffer
+	writer := csv.NewWriter(&buffer)
+	values := []string{"Informe, \"especial\"", "linea1\nlinea2", csvSafe("  =1+1")}
+	if err := writer.Write(values); err != nil {
+		t.Fatal(err)
+	}
+	writer.Flush()
+	reader := csv.NewReader(bytes.NewReader(buffer.Bytes()))
+	parsed, err := reader.Read()
+	if err != nil || len(parsed) != 3 || parsed[0] != values[0] || parsed[1] != values[1] || parsed[2] != "'  =1+1" {
+		t.Fatalf("round-trip CSV: %#v err=%v", parsed, err)
 	}
 }
