@@ -115,8 +115,9 @@ local; no se aumenta el límite ni se introduce streaming sin una necesidad medi
 `drive_nodes.web_view_link` conserva el enlace devuelto por Google en `webViewLink`; solo se
 persisten URLs HTTPS de dominios `*.google.com`, sin credenciales y sin reconstruirlas. En el
 escaneo, el worker copia ese valor validado a `download_items.source_web_view_link`, que actúa
-como snapshot histórico del trabajo. La repetición del escaneo no sobrescribe un enlace ya
-guardado y solo completa valores nulos.
+como snapshot histórico del trabajo. `UpsertNodeWithLink` devuelve el enlace efectivo tras
+el COALESCE (nuevo válido o último conocido), evitando consultas adicionales por archivo.
+La repetición del escaneo no sobrescribe un enlace ya guardado y solo completa valores nulos.
 
 `GET /api/v1/download-jobs/{id}/items/export?format=csv|pdf` genera el manifiesto completo sin
 depender de la paginación ni del filtro de la interfaz. CSV usa `encoding/csv` con BOM UTF-8 y

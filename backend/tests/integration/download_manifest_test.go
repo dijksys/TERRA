@@ -449,3 +449,96 @@ func TestDriveNodePreservesLastValidWebViewLink(t *testing.T) {
 		t.Fatalf("un enlace inválido sustituyó al válido: %q", node.WebViewLink)
 	}
 }
+
+func TestEffectiveSourceLinkFallbackReachesAPIAndExports(t *testing.T) {
+	f := newManifestFixture(t)
+	ctx := context.Background()
+	driveRepo := drivepkg.NewRepository(f.pool)
+
+	original := "https://drive.google.com/file/d/folder-file/view?usp=drivesdk&authuser=0"
+	nodeID, link, err := driveRepo.UpsertNodeWithLink(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "folder-file", Name: "Carpeta.pdf", MimeType: "application/pdf", CanDownload: true,
+		WebViewLink: original,
+	})
+	if err != nil || link != original {
+		t.Fatalf("A: link=%q err=%v", link, err)
+	}
+	if _, link, err = driveRepo.UpsertNodeWithLink(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "folder-file", Name: "Carpeta.pdf", MimeType: "application/pdf", CanDownload: true,
+	}); err != nil || link != original {
+		t.Fatalf("B/G: se perdió el enlace conocido: %q err=%v", link, err)
+	}
+	if _, err := f.repo.CreateItemWithSource(ctx, downloads.CreateItemInput{
+		JobID: f.jobID, DriveNodeID: nodeID, RelativePath: "areas/x/Mi unidad/Carpeta.pdf",
+		Status: downloads.ItemSkipped, ErrorCode: "not_downloadable", SourceWebViewLink: link,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	updated := "https://drive.google.com/file/d/new-file/view?usp=sharing"
+	newNode, newLink, err := driveRepo.UpsertNodeWithLink(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "new-file", Name: "Nuevo.pdf", MimeType: "application/pdf", CanDownload: true,
+		WebViewLink: updated,
+	})
+	if err != nil || newLink != updated {
+		t.Fatalf("C: link=%q err=%v", newLink, err)
+	}
+	if _, err := f.repo.CreateItemWithSource(ctx, downloads.CreateItemInput{
+		JobID: f.jobID, DriveNodeID: newNode, RelativePath: "areas/x/Mi unidad/Nuevo.pdf",
+		Status: downloads.ItemPending, SourceWebViewLink: newLink,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	emptyNode, emptyLink, err := driveRepo.UpsertNodeWithLink(ctx, f.connID, drivepkg.RemoteFile{
+		ID: "no-link", Name: "Sin enlace.bin", MimeType: "application/octet-stream",
+	})
+	if err != nil || emptyLink != "" {
+		t.Fatalf("D: link=%q err=%v", emptyLink, err)
+	}
+	if _, err := f.repo.CreateItemWithSource(ctx, downloads.CreateItemInput{
+		JobID: f.jobID, DriveNodeID: emptyNode, RelativePath: "areas/x/Mi unidad/Sin enlace.bin",
+		Status: downloads.ItemSkipped, ErrorCode: "not_downloadable",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var storedOriginal, storedNew, storedEmpty string
+	for id, target := range map[uuid.UUID]*string{nodeID: &storedOriginal, newNode: &storedNew, emptyNode: &storedEmpty} {
+		if err := f.pool.QueryRow(ctx, `SELECT COALESCE(source_web_view_link,'') FROM download_items
+			WHERE job_id=$1 AND drive_node_id=$2`, f.jobID, id).Scan(target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if storedOriginal != original || storedNew != updated || storedEmpty != "" {
+		t.Fatalf("snapshots: %q %q %q", storedOriginal, storedNew, storedEmpty)
+	}
+
+	rec := f.serve(t, http.HandlerFunc(f.handler.Items), f.workerID, http.MethodGet,
+		"/api/v1/download-jobs/"+f.jobID.String()+"/items", "", map[string]string{"id": f.jobID.String()})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("items status=%d", rec.Code)
+	}
+	var payload struct {
+		Data []downloads.Item `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	apiLinks := map[string]string{}
+	for _, item := range payload.Data {
+		apiLinks[item.GoogleFileID] = item.SourceWebViewLink
+	}
+	if apiLinks["folder-file"] != original || apiLinks["new-file"] != updated || apiLinks["no-link"] != "" {
+		t.Fatalf("API links=%v", apiLinks)
+	}
+
+	if status, _, csvBody := f.export(t, f.workerID, "csv"); status != http.StatusOK ||
+		!strings.Contains(string(csvBody), original) || !strings.Contains(string(csvBody), updated) {
+		t.Fatalf("CSV no recibió los enlaces efectivos: status=%d", status)
+	}
+	status, _, pdfBody := f.export(t, f.workerID, "pdf")
+	if status != http.StatusOK || !strings.Contains(string(pdfBody), original) || !strings.Contains(string(pdfBody), updated) {
+		t.Fatalf("PDF no recibió los enlaces efectivos: status=%d", status)
+	}
+}

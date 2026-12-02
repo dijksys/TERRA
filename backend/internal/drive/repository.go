@@ -173,15 +173,23 @@ type queryRower interface {
 }
 
 func (r *Repository) UpsertNode(ctx context.Context, connectionID uuid.UUID, f RemoteFile) (uuid.UUID, error) {
+	id, _, err := r.upsertNode(ctx, r.pool, connectionID, f)
+	return id, err
+}
+
+// UpsertNodeWithLink devuelve el nodo y el enlace efectivo después del COALESCE:
+// el nuevo webViewLink válido o el último enlace auténtico ya almacenado.
+func (r *Repository) UpsertNodeWithLink(ctx context.Context, connectionID uuid.UUID, f RemoteFile) (uuid.UUID, string, error) {
 	return r.upsertNode(ctx, r.pool, connectionID, f)
 }
 
-func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID uuid.UUID, f RemoteFile) (uuid.UUID, error) {
+func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID uuid.UUID, f RemoteFile) (uuid.UUID, string, error) {
 	webViewLink := ""
 	if valid, ok := ValidWebViewLink(f.WebViewLink); ok {
 		webViewLink = valid
 	}
 	var id uuid.UUID
+	var effectiveLink string
 	err := ex.QueryRow(ctx, `INSERT INTO drive_nodes
 		(id, drive_connection_id, google_file_id, name, mime_type, size_bytes, created_time, modified_time,
 		 md5_checksum, web_view_link, description, starred, shared, can_download, trashed,
@@ -197,13 +205,20 @@ func (r *Repository) upsertNode(ctx context.Context, ex queryRower, connectionID
 			is_shortcut=EXCLUDED.is_shortcut, shortcut_target_id=EXCLUDED.shortcut_target_id,
 			shortcut_target_mime_type=EXCLUDED.shortcut_target_mime_type,
 			source_revision_id=EXCLUDED.source_revision_id, last_seen_at=now()
-		RETURNING id`,
+		RETURNING id, COALESCE(web_view_link,'')`,
 		uuid.New(), connectionID, f.ID, f.Name, f.MimeType, nullableSize(f.Size),
 		nullableTime(f.CreatedTime), nullableTime(f.ModifiedTime), nullableText(f.MD5),
 		nullableText(webViewLink), nullableText(f.Description), f.Starred, f.Shared,
 		f.CanDownload, f.Trashed, f.IsShortcut, nullableText(f.ShortcutTarget),
-		nullableText(f.ShortcutTargetMime), nullableText(f.RevisionID)).Scan(&id)
-	return id, err
+		nullableText(f.ShortcutTargetMime), nullableText(f.RevisionID)).Scan(&id, &effectiveLink)
+	if err == nil {
+		if valid, ok := ValidWebViewLink(effectiveLink); ok {
+			effectiveLink = valid
+		} else {
+			effectiveLink = ""
+		}
+	}
+	return id, effectiveLink, err
 }
 
 // LinkParent conserva la compatibilidad con llamadas antiguas.
@@ -251,7 +266,7 @@ func (r *Repository) UpsertChildren(ctx context.Context, connectionID uuid.UUID,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, f := range files {
-		nodeID, err := r.upsertNode(ctx, tx, connectionID, f)
+		nodeID, _, err := r.upsertNode(ctx, tx, connectionID, f)
 		if err != nil {
 			return err
 		}
