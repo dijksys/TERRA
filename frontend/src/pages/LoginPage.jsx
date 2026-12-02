@@ -144,14 +144,7 @@ export default function LoginPage() {
           </section>
         </section>
 
-        <div className="mt-5 space-y-1.5 text-center text-xs leading-relaxed text-slate-500">
-          <p className="flex items-center justify-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            TERRA no solicita ni almacena contraseñas personales de Google.
-          </p>
-        </div>
-
-        <section className="@container mt-4 rounded-2xl border border-slate-200 bg-card px-4 py-4 shadow-sm">
+        <footer data-testid="login-footer" className="@container mt-4 rounded-2xl border border-slate-200 bg-card px-4 py-4 shadow-sm">
           <ul className="grid grid-cols-1 gap-x-4 gap-y-2 text-center text-xs text-slate-500 @[18rem]:grid-cols-2">
             {LEGAL_LINKS.map((link) => (
               <li key={link.to} className="min-w-0">
@@ -164,7 +157,15 @@ export default function LoginPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </footer>
+
+        <p
+          data-testid="login-google-password-note"
+          className="mt-3 flex items-start justify-center gap-1.5 text-center text-xs leading-relaxed text-slate-500"
+        >
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>La contraseña de tu cuenta de Google se introduce únicamente en Google. TERRA no la solicita ni la almacena.</span>
+        </p>
       </div>
     </main>
   )

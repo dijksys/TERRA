@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { ADMIN_PERMISSIONS } from '../fixtures/permissions'
 
 test.use({ colorScheme: 'light' })
 
@@ -74,9 +75,22 @@ test('el login mantiene la jerarquía vertical y no desborda', async ({ page }) 
 
     const workers = await page.getByRole('heading', { name: 'Trabajadores' }).boundingBox()
     const admin = await page.getByRole('heading', { name: 'Administración' }).boundingBox()
+    const footer = page.getByTestId('login-footer')
     const legal = await page.getByRole('link', { name: 'Política de privacidad' }).boundingBox()
+    const note = page.getByTestId('login-google-password-note')
+    await expect(note).toBeVisible()
+    await expect(note).toContainText('La contraseña de tu cuenta de Google se introduce únicamente en Google.')
     expect(workers.y, `trabajadores antes de administración a ${width}px`).toBeLessThan(admin.y)
     expect(legal.y, `legal debajo de administración a ${width}px`).toBeGreaterThan(admin.y)
+    const footerBox = await footer.boundingBox()
+    const noteBox = await note.boundingBox()
+    expect(noteBox.y, `aviso debajo del footer a ${width}px`).toBeGreaterThanOrEqual(footerBox.y + footerBox.height - 1)
+    expect(await footer.getByRole('link').count()).toBe(4)
+    for (const link of await footer.getByRole('link').all()) {
+      expect(await link.getAttribute('href')).toBeTruthy()
+    }
+    expect(await note.evaluate((element) => getComputedStyle(element).textAlign)).toBe('center')
+    expect(Math.abs((noteBox.x + noteBox.width / 2) - (width / 2)), `aviso centrado a ${width}px`).toBeLessThanOrEqual(2)
 
     const { client, scroll, cardWidth } = await page.evaluate(() => {
       const card = document.querySelector('main > div > section')
@@ -106,5 +120,68 @@ test('el login mantiene la jerarquía vertical y no desborda', async ({ page }) 
   await page.getByRole('button', { name: 'Mostrar contraseña' }).click()
   await expect(page.locator('#password')).toHaveAttribute('type', 'text')
   await page.getByRole('button', { name: 'Ocultar contraseña' }).click()
+  const darkNote = page.getByTestId('login-google-password-note')
+  await expect(darkNote).toBeVisible()
+  const contrast = await darkNote.evaluate((element) => {
+    const color = getComputedStyle(element).color.match(/[\d.]+/g).slice(0, 3).map(Number)
+    const background = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number)
+    const luminance = (channels) => channels.map((value) => {
+      const channel = value / 255
+      return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+    const first = luminance(color)
+    const second = luminance(background)
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+  })
+  expect(contrast).toBeGreaterThanOrEqual(3)
   await page.screenshot({ path: '/tmp/terra-login-dark-1440.png' })
+})
+
+test('el aviso de contraseña de Google vive solo en el Login', async ({ page }) => {
+  for (const path of [
+    '/politica-de-privacidad',
+    '/terminos-y-condiciones',
+    '/aviso-legal',
+    '/politica-de-cookies',
+  ]) {
+    await page.goto(path)
+    await expect(page.getByTestId('login-google-password-note')).toHaveCount(0)
+  }
+
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          user: { id: 'admin-1', display_name: 'Ada Admin', email: 'ada@example.test', status: 'active', roles: ['admin'], area_name: 'Sistemas' },
+          permissions: ADMIN_PERMISSIONS,
+          has_local_credentials: true,
+          must_rotate_password: false,
+          pending_profile: false,
+        }),
+      })
+    }
+    if (path.endsWith('/admin/dashboard')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          active_users: 0, pending_profiles: 0, suspended_users: 0, areas: 0, positions: 0,
+          queued_jobs: 0, running_jobs: 0, waiting_authorization_jobs: 0, completed_jobs: 0,
+          failed_jobs: 0, stored_bytes: 0, connected_drives: 0, reauth_drives: 0,
+          oldest_queue_age_seconds: 0, recent_activity: [],
+        }),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], pagination: { total: 0 } }),
+    })
+  })
+  await page.goto('/app/admin')
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('login-google-password-note')).toHaveCount(0)
 })
