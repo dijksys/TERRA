@@ -601,6 +601,8 @@ test('el modal de cuenta administrativa oculta la barra y conserva el scroll con
   await page.goto('/app/admin/workers')
   await expect(page.getByRole('heading', { name: 'Trabajadores', level: 1 })).toBeVisible()
 
+  await page.getByRole('tab', { name: 'Usuarios administrativos' }).click()
+  await expect(page.getByTestId('administrative-accounts-toolbar')).toBeVisible()
   await page.getByRole('button', { name: 'Nuevo usuario administrativo' }).click()
   const dialog = page.getByRole('dialog')
   const body = page.getByTestId('modal-body')
@@ -657,6 +659,62 @@ test('el modal de cuenta administrativa oculta la barra y conserva el scroll con
   await page.getByRole('button', { name: 'Crear cuenta' }).click()
   await expect(page.getByText('Ingrese los nombres.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Nuevo usuario administrativo' })).toBeVisible()
+})
+
+test('la barra de cuentas administrativas mantiene orden y responsive', async ({ page }) => {
+  await mockApi(page)
+  for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 900], [390, 844], [320, 700]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/app/admin/workers')
+    await page.getByRole('tab', { name: 'Usuarios administrativos' }).click()
+    const toolbar = page.getByTestId('administrative-accounts-toolbar')
+    await expect(toolbar).toBeVisible()
+    const order = await toolbar.evaluate((element) => [...element.querySelectorAll(
+      '[data-testid="administrative-accounts-search"], [aria-label="Filtrar por rol"], [aria-label="Filtrar por estado"], [data-testid="create-administrative-account-button"]',
+    )].map((control) => control.getAttribute('data-testid') || control.getAttribute('aria-label')))
+    expect(order, `orden de controles a ${width}px`).toEqual([
+      'administrative-accounts-search',
+      'Filtrar por rol',
+      'Filtrar por estado',
+      'create-administrative-account-button',
+    ])
+    const metrics = await page.evaluate(() => {
+      const rect = (selector) => {
+        const element = document.querySelector(selector)
+        const box = element.getBoundingClientRect()
+        return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height }
+      }
+      return {
+        toolbar: rect('[data-testid="administrative-accounts-toolbar"]'),
+        search: rect('[data-testid="administrative-accounts-search"]'),
+        role: rect('[aria-label="Filtrar por rol"]'),
+        status: rect('[aria-label="Filtrar por estado"]'),
+        button: rect('[data-testid="create-administrative-account-button"]'),
+        documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      }
+    })
+    expect(metrics.documentOverflow, `overflow a ${width}px`).toBeFalsy()
+    const sequence = [metrics.search, metrics.role, metrics.status, metrics.button]
+    for (const control of sequence) {
+      expect(control.x).toBeGreaterThanOrEqual(metrics.toolbar.x - 1)
+      expect(control.right).toBeLessThanOrEqual(metrics.toolbar.right + 1)
+    }
+    if (Math.abs(metrics.search.y - metrics.role.y) <= 2) {
+      if (width >= 1440) {
+        expect(metrics.search.width, `buscador flexible a ${width}px`).toBeGreaterThan(metrics.role.width * 2)
+      } else {
+        expect(metrics.search.width, `buscador utilizable a ${width}px`).toBeGreaterThan(120)
+      }
+    }
+    expect(metrics.button.x + metrics.button.width).toBeLessThanOrEqual(metrics.toolbar.right + 1)
+  }
+
+  await page.evaluate(() => localStorage.setItem('terra-theme', 'dark'))
+  await page.reload()
+  await page.getByRole('tab', { name: 'Usuarios administrativos' }).click()
+  await expect(page.getByTestId('administrative-accounts-toolbar')).toBeVisible()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBeFalsy()
 })
 
 test('la ruta legacy de almacenamiento redirige a trabajos', async ({ page }) => {

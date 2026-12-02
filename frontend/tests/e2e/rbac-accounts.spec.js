@@ -152,14 +152,22 @@ async function mockApi(page, { user, permissions, accounts = [] }) {
   })
 }
 
-test('el administrador ve el botón y las pestañas al entrar en trabajadores', async ({ page }) => {
+test('el botón de cuentas administrativas vive solo en su pestaña', async ({ page }) => {
   await mockApi(page, { user: accountUser('admin'), permissions: ADMIN_PERMISSIONS })
 
   await page.goto('/app/admin/workers')
   await expect(page.getByRole('heading', { name: 'Trabajadores', level: 1 })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Nuevo usuario administrativo' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Trabajadores' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Usuarios administrativos' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Nuevo usuario administrativo' })).toHaveCount(0)
+
+  await page.getByRole('tab', { name: 'Usuarios administrativos' }).click()
+  await expect(page.getByTestId('administrative-accounts-toolbar')).toBeVisible()
+  const createButton = page.getByTestId('create-administrative-account-button')
+  await expect(createButton).toBeVisible()
+  await createButton.click()
+  await expect(page.getByRole('heading', { name: 'Nuevo usuario administrativo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
 })
 
 test('un trabajador no accede al módulo administrativo de trabajadores', async ({ page }) => {

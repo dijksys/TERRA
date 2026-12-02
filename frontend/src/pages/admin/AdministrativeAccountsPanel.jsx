@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Search, ShieldCheck, UserPlus } from 'lucide-react'
 import { api, queryString } from '../../services/api'
 import {
@@ -29,13 +29,13 @@ const EMPTY_FORM = {
   password_confirmation: '',
 }
 
-export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate }) {
+export default function AdministrativeAccountsPanel() {
   const { user, can } = useAuth()
   const [accounts, setAccounts] = useState(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [applied, setApplied] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [status, setStatus] = useState('')
   const [role, setRole] = useState('')
   const [error, setError] = useState('')
@@ -45,26 +45,39 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const pageSize = 20
   const canWrite = can(PERMISSIONS.ACCOUNTS_WRITE)
-
-  const load = useCallback(async () => {
-    setAccounts(null)
-    try {
-      const data = await api.get(`/admin/accounts${queryString({
-        page, page_size: pageSize, q: applied, status, role,
-      })}`)
-      setAccounts(data.data || [])
-      setTotal(data.pagination?.total || 0)
-      setError('')
-    } catch (err) {
-      setError(err.message)
-    }
-  }, [page, applied, status, role])
+  const canCreateAccounts = can(PERMISSIONS.ACCOUNTS_CREATE)
 
   useEffect(() => {
-    load()
-  }, [load])
+    const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1) }, 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    setAccounts(null)
+    api.get(`/admin/accounts${queryString({
+      page, page_size: pageSize, q: debouncedSearch.trim(), status, role,
+    })}`, { signal: controller.signal })
+      .then((data) => {
+        if (!active) return
+        setAccounts(data.data || [])
+        setTotal(data.pagination?.total || 0)
+        setError('')
+      })
+      .catch((err) => {
+        if (!active || err.name === 'AbortError') return
+        setError(err.message)
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [page, debouncedSearch, status, role, reloadKey])
 
   useEffect(() => {
     if (!createOpen) {
@@ -121,9 +134,9 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
       setError('')
       setSuccess(`Cuenta creada: ${created.username} · ${ADMIN_ROLE_LABELS[created.role] || created.role}. Deberá cambiar la contraseña en su primer acceso.`)
       setForm(EMPTY_FORM)
-      onCloseCreate()
+      setCreateOpen(false)
       setPage(1)
-      await load()
+      setReloadKey((value) => value + 1)
     } catch (err) {
       setFormError(err.message)
       if (err.fields) setFieldErrors(err.fields)
@@ -143,7 +156,7 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
       await api.patch(`/admin/accounts/${account.id}`, { status: next })
       setError('')
       setSuccess(next === 'disabled' ? 'Cuenta administrativa desactivada.' : 'Cuenta administrativa reactivada.')
-      await load()
+      setReloadKey((value) => value + 1)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -158,34 +171,37 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
       {error ? <Alert tone="error" onClose={() => setError('')}>{error}</Alert> : null}
       {success ? <Alert tone="success" onClose={() => setSuccess('')}>{success}</Alert> : null}
 
-      <div className="mb-4 flex flex-col gap-2 @2xl:flex-row">
-        <form
-          className="flex min-w-0 flex-1 gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setPage(1)
-            setApplied(search.trim())
-          }}
-        >
+      <div
+        data-testid="administrative-accounts-toolbar"
+        className="mb-4 flex flex-col gap-2 @4xl:flex-row @4xl:items-center"
+      >
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <Input
+            data-testid="administrative-accounts-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nombre o usuario"
             aria-label="Buscar cuentas administrativas"
+            className="pl-9"
           />
-          <Button type="submit" variant="secondary"><Search className="h-4 w-4" /> Buscar</Button>
-        </form>
-        <Select value={role} onValueChange={(value) => { setRole(value); setPage(1) }} aria-label="Filtrar por rol" className="@2xl:w-48">
+        </div>
+        <Select value={role} onValueChange={(value) => { setRole(value); setPage(1) }} aria-label="Filtrar por rol" className="@4xl:w-48">
           <option value="">Todos los roles</option>
           {ADMIN_ROLE_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </Select>
-        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }} aria-label="Filtrar por estado" className="@2xl:w-48">
+        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }} aria-label="Filtrar por estado" className="@4xl:w-48">
           <option value="">Todos los estados</option>
           <option value="active">Activos</option>
           <option value="disabled">Desactivados</option>
         </Select>
+        {canCreateAccounts ? (
+          <Button data-testid="create-administrative-account-button" className="shrink-0" onClick={() => setCreateOpen(true)}>
+            <UserPlus className="h-4 w-4" /> Nuevo usuario administrativo
+          </Button>
+        ) : null}
       </div>
 
       {!accounts && !error ? <LoadingBlock /> : null}
@@ -256,11 +272,11 @@ export default function AdministrativeAccountsPanel({ createOpen, onCloseCreate 
       <Modal
         open={createOpen}
         title="Nuevo usuario administrativo"
-        onClose={onCloseCreate}
+        onClose={() => setCreateOpen(false)}
         bodyClassName="admin-scroll-container"
         footer={
           <>
-            <Button variant="secondary" onClick={onCloseCreate} disabled={saving}>Cancelar</Button>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={saving}>Cancelar</Button>
             <Button type="submit" form="create-administrative-account" disabled={saving}>
               {saving ? <Spinner className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
               Crear cuenta

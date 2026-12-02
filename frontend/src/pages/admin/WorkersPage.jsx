@@ -2,32 +2,20 @@ import { useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { PERMISSIONS } from '../../features/auth/permissions'
-import { Button, PageHeader } from '../../components/ui'
+import { PageHeader } from '../../components/ui'
 import WorkersPanel from './WorkersPanel'
 import AdministrativeAccountsPanel from './AdministrativeAccountsPanel'
 
 export default function AdminWorkers() {
   const { can } = useAuth()
   const [view, setView] = useState('workers')
-  const [createOpen, setCreateOpen] = useState(false)
   const canReadAccounts = can(PERMISSIONS.ACCOUNTS_READ)
-  const canCreateAccounts = can(PERMISSIONS.ACCOUNTS_CREATE)
-
-  const openCreate = () => {
-    setView('administrative')
-    setCreateOpen(true)
-  }
 
   return (
     <div>
       <PageHeader
         title="Trabajadores"
         description="Gestione trabajadores y, si su rol lo permite, las cuentas administrativas de TERRA."
-        actions={canCreateAccounts ? (
-          <Button onClick={openCreate}>
-            <UserPlus className="h-4 w-4" /> Nuevo usuario administrativo
-          </Button>
-        ) : null}
       />
 
       <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-200" role="tablist" aria-label="Tipo de cuenta">
@@ -58,7 +46,7 @@ export default function AdminWorkers() {
       </div>
 
       {view === 'administrative' && canReadAccounts ? (
-        <AdministrativeAccountsPanel createOpen={createOpen} onCloseCreate={() => setCreateOpen(false)} />
+        <AdministrativeAccountsPanel />
       ) : (
         <WorkersPanel />
       )}
