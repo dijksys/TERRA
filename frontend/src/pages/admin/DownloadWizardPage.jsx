@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, CloudDownload, HardDrive, Play, Search, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CloudDownload, HardDrive, Play, Search, ShieldAlert } from 'lucide-react'
 import { api, queryString } from '../../services/api'
 import {
   Alert,
@@ -439,7 +439,6 @@ export default function DownloadWizardPage() {
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <CloudDownload className="h-4 w-4" /> Los archivos se descargan de forma asíncrona con límites de velocidad y
         capacidad configurados por la institución.
-        <ArrowRight className="h-4 w-4" />
       </div>
     </div>
   )

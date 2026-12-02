@@ -176,6 +176,9 @@ test.describe('Descargas aprovecha el ancho del workspace', () => {
   test('mide la distribución responsive y no desborda el documento', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await openWizard(page)
+    const notice = page.getByText(/Los archivos se descargan de forma asíncrona/).last()
+    await expect(notice.locator('svg.lucide-cloud-download')).toHaveCount(1)
+    await expect(notice.locator('svg.lucide-arrow-right')).toHaveCount(0)
 
     const results = {}
     for (const width of [1920, 1648, 1440, 1366, 1280, 1024, 900, 768, 390, 360]) {
