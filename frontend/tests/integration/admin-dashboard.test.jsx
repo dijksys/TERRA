@@ -146,7 +146,13 @@ describe('Dashboard administrativo', () => {
 
     const card = screen.getByRole('heading', { name: 'Accesos rápidos' }).closest('.card')
     expect(card).toHaveClass('h-fit', 'self-start')
-    expect(within(card).getAllByRole('link')).toHaveLength(4)
+    const links = within(card).getAllByRole('link')
+    expect(links).toHaveLength(5)
+    expect(links[0]).toHaveAccessibleName('Nueva descarga')
+    expect(links[0]).toHaveAttribute('href', '/app/admin/downloads')
+    expect(links[0]).toHaveClass('btn-primary', 'w-full', 'justify-start', 'gap-3', 'rounded-full', 'px-4')
+    expect(links[0].querySelector('svg')).toHaveClass('lucide-arrow-right', 'h-4', 'w-4', 'shrink-0')
+    expect(screen.getAllByRole('link', { name: 'Nueva descarga' })).toHaveLength(1)
 
     for (const [name, href, icon] of [
       ['Trabajadores', '/app/admin/workers', 'lucide-users'],
@@ -160,6 +166,9 @@ describe('Dashboard administrativo', () => {
       const svg = link.querySelector('svg')
       expect(svg).toHaveClass(icon, 'h-4', 'w-4', 'shrink-0')
     }
+    expect(links.map((link) => link.textContent.trim())).toEqual([
+      'Nueva descarga', 'Trabajadores', 'Conexiones de Drive', 'Historial de trabajos', 'Política institucional',
+    ])
   })
 
   it('adapta Accesos rápidos a la cantidad de permisos disponibles', async () => {
@@ -171,6 +180,17 @@ describe('Dashboard administrativo', () => {
     expect(within(card).getAllByRole('link')).toHaveLength(1)
     expect(within(card).getByRole('link', { name: 'Trabajadores' })).toHaveAttribute('href', '/app/admin/workers')
     expect(within(card).queryByRole('link', { name: 'Conexiones de Drive' })).not.toBeInTheDocument()
+  })
+
+  it('muestra la tarjeta cuando el único acceso es crear descargas', async () => {
+    auth.permissions = ['admin.dashboard.read', 'admin.jobs.create']
+    renderDashboard()
+    await screen.findByText('Trabajadores activos')
+    const card = screen.getByRole('heading', { name: 'Accesos rápidos' }).closest('.card')
+    const links = within(card).getAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName('Nueva descarga')
+    expect(links[0]).toHaveClass('btn-primary')
   })
 
   it('omite la tarjeta de Accesos rápidos cuando no hay enlaces autorizados', async () => {

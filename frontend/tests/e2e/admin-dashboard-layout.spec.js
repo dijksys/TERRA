@@ -94,6 +94,7 @@ async function metrics(page) {
           radius: parseFloat(style.borderTopLeftRadius),
           justifyContent: style.justifyContent,
           background: style.backgroundColor,
+          color: style.color,
           border: style.borderTopColor,
           text: link.textContent.trim(),
         }
@@ -111,7 +112,10 @@ test('Accesos rápidos conserva altura intrínseca y píldoras en todo el rango 
     const data = await metrics(page)
 
     expect(data.horizontalOverflow, `overflow a ${width}px`).toBeFalsy()
-    expect(data.links).toHaveLength(4)
+    expect(data.links).toHaveLength(5)
+    expect(data.links.map((link) => link.text)).toEqual([
+      'Nueva descarga', 'Trabajadores', 'Conexiones de Drive', 'Historial de trabajos', 'Política institucional',
+    ])
     expect(data.activityRows).toBe(12)
     expect(data.activityDates).toBe(12)
     expect(data.quick.height, `altura natural a ${width}px`).toBeLessThan(data.activity.height - 40)
@@ -165,13 +169,15 @@ test('las píldoras respetan tema claro, True Black, hover y foco', async ({ pag
   const first = quick.getByRole('link', { name: 'Trabajadores' })
   const light = await metrics(page)
   expect(light.quickBackground).toBe('rgb(255, 255, 255)')
-  expect(light.links[0].background).toBe('rgb(255, 255, 255)')
+  expect(light.links[0].background).toBe('rgb(4, 120, 87)')
+  expect(light.links[0].color).toBe('rgb(255, 255, 255)')
+  expect(light.links[1].background).toBe('rgb(255, 255, 255)')
   expect(light.quickBorder).not.toBe(light.quickBackground)
-  expect(light.links[0].border).not.toBe(light.links[0].background)
+  expect(light.links[1].border).not.toBe(light.links[1].background)
 
   await first.hover()
   const hoverBackground = await first.evaluate((element) => getComputedStyle(element).backgroundColor)
-  expect(hoverBackground).not.toBe(light.links[0].background)
+  expect(hoverBackground).not.toBe(light.links[1].background)
 
   await page.evaluate(() => localStorage.setItem('terra-theme', 'dark'))
   await page.reload()
@@ -179,20 +185,23 @@ test('las píldoras respetan tema claro, True Black, hover y foco', async ({ pag
   await expect(page.locator('html')).toHaveClass(/dark/)
   const dark = await metrics(page)
   expect(dark.quickBackground).toBe('rgb(16, 16, 16)')
-  expect(dark.links[0].background).toBe('rgb(8, 8, 8)')
+  expect(dark.links[0].background).toBe('rgb(4, 120, 87)')
+  expect(dark.links[0].color).toBe('rgb(255, 255, 255)')
+  expect(dark.links[1].background).toBe('rgb(8, 8, 8)')
   expect(dark.quickBorder).not.toBe(dark.quickBackground)
-  expect(dark.links[0].border).not.toBe(dark.links[0].background)
+  expect(dark.links[1].border).not.toBe(dark.links[1].background)
 
   await page.keyboard.press('Tab')
   for (let index = 0; index < 40; index += 1) {
     const active = await page.evaluate(() => document.activeElement?.textContent?.trim())
-    if (['Trabajadores', 'Conexiones de Drive', 'Historial de trabajos', 'Política institucional'].includes(active)) break
+    if (['Nueva descarga', 'Trabajadores', 'Conexiones de Drive', 'Historial de trabajos', 'Política institucional'].includes(active)) break
     await page.keyboard.press('Tab')
   }
   const focus = await page.evaluate(() => {
     const style = getComputedStyle(document.activeElement)
-    return { outlineWidth: style.outlineWidth, outlineStyle: style.outlineStyle }
+    return { outlineWidth: style.outlineWidth, outlineStyle: style.outlineStyle, text: document.activeElement?.textContent?.trim() }
   })
   expect(focus.outlineStyle).not.toBe('none')
   expect(parseFloat(focus.outlineWidth)).toBeGreaterThan(0)
+  expect(['Nueva descarga', 'Trabajadores']).toContain(focus.text)
 })

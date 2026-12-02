@@ -58,18 +58,13 @@ export default function AdminDashboard() {
   const queuedAge = data.oldest_queued_age_seconds ?? data.oldest_queue_age_seconds ?? 0
   const queueWarning = data.queued_jobs > 0 && queuedAge >= threshold
   const jobsLink = canReadJobs ? '/app/admin/jobs' : undefined
-  const hasQuickLinks = canReadUsers || canReadDrive || canReadJobs || can(PERMISSIONS.POLICY_WRITE)
+  const hasQuickLinks = canCreateJobs || canReadUsers || canReadDrive || canReadJobs || can(PERMISSIONS.POLICY_WRITE)
 
   return (
     <div>
       <PageHeader
         title="Dashboard"
         description="Estado operativo de TERRA: identidades, conexiones, trabajos y almacenamiento institucional."
-        actions={canCreateJobs ? (
-          <Link to="/app/admin/downloads" className="btn-primary whitespace-nowrap">
-            <ArrowRight className="h-4 w-4" /> Nueva descarga
-          </Link>
-        ) : null}
       />
 
       <div className="grid gap-4 @sm:grid-cols-2 @3xl:grid-cols-3">
@@ -226,6 +221,11 @@ export default function AdminDashboard() {
             <CardBody>
               <h2 className="font-semibold text-slate-900">Accesos rápidos</h2>
               <div className="mt-3 space-y-2">
+                {canCreateJobs ? (
+                  <Link to="/app/admin/downloads" className="btn-primary w-full justify-start gap-3 rounded-full px-4">
+                    <ArrowRight className="h-4 w-4 shrink-0" /> Nueva descarga
+                  </Link>
+                ) : null}
                 {canReadUsers ? (
                   <Link to="/app/admin/workers" className="btn-secondary w-full justify-start gap-3 rounded-full px-4">
                     <Users className="h-4 w-4 shrink-0" /> Trabajadores
