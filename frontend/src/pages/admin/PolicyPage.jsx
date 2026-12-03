@@ -65,7 +65,7 @@ export default function PolicyPage() {
   if (current === undefined) return <LoadingBlock />
 
   return (
-    <div className="w-full min-w-0 max-w-none space-y-4">
+    <div className="w-full min-w-0 max-w-none">
       <PageHeader
         title="Política institucional"
         description="El consentimiento OAuth no sustituye la política municipal. Publique únicamente versiones aprobadas por la institución."
@@ -73,9 +73,9 @@ export default function PolicyPage() {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {success ? <Alert tone="success" onClose={() => setSuccess('')}>{success}</Alert> : null}
 
-      <div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Card className="flex h-full flex-col">
-          <CardBody className="flex flex-1 flex-col">
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card>
+          <CardBody>
             <div className="mb-3 flex items-center gap-3">
               <ShieldCheck className="h-5 w-5 text-brand-700" />
               <h2 className="font-semibold text-slate-900">Versión vigente</h2>
@@ -88,7 +88,7 @@ export default function PolicyPage() {
                   <span className="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-800">{current.version}</span>
                   <span>Publicada el {formatDate(current.published_at)}</span>
                 </div>
-                <div className="scrollbar-hidden mt-3 max-h-[34rem] min-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-muted p-4 text-sm leading-relaxed text-slate-700">
+                <div className="scrollbar-hidden mt-3 min-h-40 max-h-[28rem] overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-muted p-4 text-sm leading-relaxed text-slate-700">
                   {current.content}
                 </div>
               </>
@@ -98,14 +98,14 @@ export default function PolicyPage() {
 
         <Card>
           <CardBody>
-            <div className="mb-4 flex items-center gap-3">
+            <div className="mb-3 flex items-center gap-3">
               <FileText className="h-5 w-5 text-slate-600" />
               <div>
                 <h2 className="font-semibold text-slate-900">Publicar nueva versión</h2>
                 <p className="text-xs text-slate-500">Las versiones anteriores se conservan; cada conexión registra la versión aceptada.</p>
               </div>
             </div>
-            <form onSubmit={publish} className="space-y-4">
+            <form onSubmit={publish} className="space-y-3">
               <Field label="Identificador de versión" htmlFor="version" error={errors.version} hint="Ejemplo: 2026-01. Debe ser único.">
                 <Input
                   id="version"
