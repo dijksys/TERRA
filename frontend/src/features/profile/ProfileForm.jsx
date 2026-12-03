@@ -184,7 +184,7 @@ export default function ProfileForm({ user, onSaved, submitLabel = 'Guardar perf
       ) : organizationFields}
 
       <div className={workspace ? 'flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-end' : 'flex items-center gap-2'}>
-        <Button type="submit" disabled={saving} className={workspace ? 'w-full sm:w-auto' : ''}>
+        <Button type="submit" disabled={saving || loadingAreas} className={workspace ? 'w-full sm:w-auto' : ''}>
           {saving ? <Spinner className="h-4 w-4" /> : <Save className="h-4 w-4" />}
           {saving ? 'Guardando…' : submitLabel}
         </Button>

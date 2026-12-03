@@ -15,6 +15,8 @@ const pendingUser = {
 }
 
 async function mockOnboarding(context) {
+  let completed = false
+  let savedBody = null
   await context.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) {
@@ -22,12 +24,21 @@ async function mockOnboarding(context) {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          user: pendingUser,
+          user: completed ? { ...pendingUser, ...savedBody, status: 'active' } : pendingUser,
           permissions: WORKER_PERMISSIONS,
           has_local_credentials: false,
           must_rotate_password: false,
-          pending_profile: true,
+          pending_profile: !completed,
         }),
+      })
+    }
+    if (path.endsWith('/me/profile') && route.request().method() === 'PATCH') {
+      savedBody = route.request().postDataJSON()
+      completed = true
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...pendingUser, ...savedBody, status: 'active' }),
       })
     }
     if (path.endsWith('/public/areas')) {
@@ -55,6 +66,7 @@ async function mockOnboarding(context) {
       body: JSON.stringify({ data: [], pagination: { total: 0 } }),
     })
   })
+  return { saved: () => savedBody }
 }
 
 async function openOnboarding(page, width, height) {
@@ -223,4 +235,28 @@ test('el formulario conserva campos, dependencia área/cargo y validaciones', as
   await expect(page.getByText('Ingrese sus apellidos.')).toBeVisible()
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBeFalsy()
+})
+
+test('una cuenta creada por Google completa el onboarding y sale de la pantalla pendiente', async ({ page }) => {
+  const state = await mockOnboarding(page)
+  await openOnboarding(page, 1440, 900)
+
+  await expect(page.getByLabel('Nombres')).toHaveValue('')
+  await expect(page.getByLabel('Apellidos')).toHaveValue('')
+  await expect(page.getByText('maria@example.test')).toBeVisible()
+
+  await page.getByLabel('Nombres').fill('María')
+  await page.getByLabel('Apellidos').fill('Rodríguez')
+  await selectOption(page, 'Área', 'Sistemas')
+  await selectOption(page, 'Cargo', 'Analista')
+  await page.getByRole('button', { name: 'Activar mi perfil' }).click()
+
+  await expect(page).toHaveURL(/\/app$/)
+  await expect(page.getByTestId('onboarding-navbar')).toHaveCount(0)
+  expect(state.saved()).toEqual({
+    first_name: 'María',
+    last_name: 'Rodríguez',
+    area_id: 'area-2',
+    position_id: 'position-2',
+  })
 })

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OnboardingPage from '../../src/pages/OnboardingPage'
@@ -13,8 +13,10 @@ const auth = vi.hoisted(() => ({
 vi.mock('../../src/app/AuthContext', () => ({ useAuth: () => auth }))
 
 vi.mock('../../src/features/profile/ProfileForm', () => ({
-  default: ({ submitLabel }) => (
-    <form>
+  default: ({ user, submitLabel, onSaved }) => (
+    <form onSubmit={(event) => { event.preventDefault(); onSaved?.() }}>
+      <input aria-label="Nombres" value={user?.first_name || ''} readOnly />
+      <input aria-label="Apellidos" value={user?.last_name || ''} readOnly />
       <button type="submit">{submitLabel}</button>
     </form>
   ),
@@ -80,6 +82,21 @@ describe('OnboardingPage', () => {
     auth.loading = false
     renderPage()
     expect(await screen.findByText('inicio')).toBeInTheDocument()
+  })
+
+  it('entrega nombres vacíos cuando Google no los proporcionó y conserva el correo', () => {
+    auth.user = { ...pendingUser, first_name: null, last_name: null }
+    renderPage()
+    expect(screen.getByLabelText('Nombres')).toHaveValue('')
+    expect(screen.getByLabelText('Apellidos')).toHaveValue('')
+    expect(screen.getByText('maria@example.test')).toBeInTheDocument()
+  })
+
+  it('al guardar navega a /app sin duplicar el refresh de autenticación', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Activar mi perfil' }))
+    expect(await screen.findByText('aplicación')).toBeInTheDocument()
+    expect(auth.refresh).not.toHaveBeenCalled()
   })
 
   it('redirige a /app cuando el perfil ya está activo', async () => {

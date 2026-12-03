@@ -9,14 +9,16 @@ vi.mock('../../src/services/api', () => ({
   queryString: () => '',
 }))
 
+const auth = vi.hoisted(() => ({ refresh: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../src/app/AuthContext', () => ({
-  useAuth: () => ({ refresh: vi.fn().mockResolvedValue(undefined) }),
+  useAuth: () => ({ refresh: auth.refresh }),
 }))
 
 describe('ProfileForm', () => {
   beforeEach(() => {
     api.get.mockReset()
     api.patch.mockReset()
+    auth.refresh.mockClear()
     api.get.mockImplementation((path) => {
       if (path === '/public/areas') return Promise.resolve({ data: [{ id: 'area-1', name: 'Sistemas' }] })
       if (path === '/public/areas/area-1/positions') return Promise.resolve({ data: [{ id: 'pos-1', name: 'Analista' }] })
@@ -26,15 +28,17 @@ describe('ProfileForm', () => {
 
   it('valida campos obligatorios antes de enviar', async () => {
     render(<ProfileForm user={{ ...workerUser, first_name: '', last_name: '', area_id: null, position_id: null }} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar perfil/i })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: /Guardar perfil/i }))
     expect(await screen.findByText('Ingrese sus nombres.')).toBeInTheDocument()
     expect(screen.getByText('Seleccione un área.')).toBeInTheDocument()
     expect(api.patch).not.toHaveBeenCalled()
   })
 
-  it('envía el perfil y las relaciones área/cargo', async () => {
+  it('envía el perfil, sincroniza una sola vez y notifica al caller', async () => {
+    const onSaved = vi.fn()
     api.patch.mockResolvedValue({ ...workerUser, first_name: 'Ada', last_name: 'Lovelace' })
-    render(<ProfileForm user={{ ...workerUser, first_name: '', last_name: '', area_id: null, position_id: null }} />)
+    render(<ProfileForm user={{ ...workerUser, first_name: '', last_name: '', area_id: null, position_id: null }} onSaved={onSaved} />)
     await waitFor(() => expect(screen.getByLabelText('Área')).not.toBeDisabled())
     fireEvent.change(screen.getByLabelText('Nombres'), { target: { value: 'Ada' } })
     fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Lovelace' } })
@@ -54,6 +58,50 @@ describe('ProfileForm', () => {
       area_id: 'area-1',
       position_id: 'pos-1',
     }))
+    await waitFor(() => expect(auth.refresh).toHaveBeenCalledTimes(1))
+    expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('maneja un HTTP 500 sin mostrar éxito ni refrescar la sesión', async () => {
+    api.patch.mockRejectedValue(new Error('Error interno del servidor.'))
+    render(<ProfileForm user={workerUser} />)
+    await waitFor(() => expect(screen.getByLabelText('Área')).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /Guardar perfil/i }))
+    expect(await screen.findByText('Error interno del servidor.')).toBeInTheDocument()
+    expect(screen.queryByText('Perfil actualizado correctamente.')).not.toBeInTheDocument()
+    expect(auth.refresh).not.toHaveBeenCalled()
+  })
+
+  it('impide enviar mientras carga el catálogo de áreas', async () => {
+    let resolveAreas
+    api.get.mockImplementation((path) => {
+      if (path === '/public/areas') return new Promise((resolve) => { resolveAreas = resolve })
+      return Promise.resolve({ data: [] })
+    })
+    render(<ProfileForm user={workerUser} />)
+    const button = screen.getByRole('button', { name: /Guardar perfil/i })
+    expect(button).toBeDisabled()
+    resolveAreas({ data: [{ id: 'area-1', name: 'Sistemas' }] })
+    await waitFor(() => expect(button).not.toBeDisabled())
+  })
+
+  it('muestra el error de carga de áreas', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === '/public/areas') return Promise.reject(new Error('No fue posible cargar las áreas.'))
+      return Promise.resolve({ data: [] })
+    })
+    render(<ProfileForm user={workerUser} />)
+    expect(await screen.findByText('No fue posible cargar las áreas.')).toBeInTheDocument()
+  })
+
+  it('muestra el error de carga de cargos', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === '/public/areas') return Promise.resolve({ data: [{ id: 'area-1', name: 'Sistemas' }] })
+      if (path === '/public/areas/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/positions') return Promise.reject(new Error('No fue posible cargar los cargos.'))
+      return Promise.reject(new Error(`ruta inesperada ${path}`))
+    })
+    render(<ProfileForm user={workerUser} />)
+    expect(await screen.findByText('No fue posible cargar los cargos.')).toBeInTheDocument()
   })
 
   it('mantiene la variante de onboarding y activa las secciones de workspace solo cuando se solicita', async () => {

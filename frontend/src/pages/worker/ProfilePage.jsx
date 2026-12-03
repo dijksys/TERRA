@@ -1,12 +1,10 @@
-import { useNavigate } from 'react-router-dom'
 import { UserRound } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { Card, CardBody, PageHeader } from '../../components/ui'
 import ProfileForm from '../../features/profile/ProfileForm'
 
 export default function WorkerProfile() {
-  const { user, refresh } = useAuth()
-  const navigate = useNavigate()
+  const { user } = useAuth()
 
   return (
     <div className="w-full min-w-0">
@@ -28,10 +26,7 @@ export default function WorkerProfile() {
           <ProfileForm
             user={user}
             variant="workspace"
-            onSaved={async () => {
-              await refresh()
-              navigate('/app')
-            }}
+
           />
         </CardBody>
       </Card>

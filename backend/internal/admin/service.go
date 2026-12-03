@@ -5,6 +5,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"terra/internal/drive"
 	"terra/internal/organization"
 	"terra/internal/platform/apperr"
+	"terra/internal/platform/diagnostic"
 	"terra/internal/platform/password"
 	"terra/internal/platform/rbac"
 	"terra/internal/platform/validate"
@@ -33,12 +35,20 @@ type Service struct {
 	download              *downloads.Repository
 	pool                  *pgxpool.Pool
 	queueWarningThreshold time.Duration
+	log                   *slog.Logger
 }
 
 func NewService(pool *pgxpool.Pool, usersRepo *users.Repository, org *organization.Repository,
 	auditRepo *audit.Repository, driveRepo *drive.Repository, downloadRepo *downloads.Repository) *Service {
 	return &Service{pool: pool, users: usersRepo, org: org, audit: auditRepo, drive: driveRepo,
-		download: downloadRepo, queueWarningThreshold: 15 * time.Minute}
+		download: downloadRepo, queueWarningThreshold: 15 * time.Minute, log: slog.Default()}
+}
+
+// SetLogger inyecta el logger estructurado de la API.
+func (s *Service) SetLogger(log *slog.Logger) {
+	if log != nil {
+		s.log = log
+	}
 }
 
 // SetQueueWarningThreshold aplica el umbral configurado para alertas de cola.
@@ -134,18 +144,19 @@ type UpdateUserInput struct {
 }
 
 func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.UUID, in UpdateUserInput, ipHash string) (*users.User, error) {
+	const operation = "admin.update_worker"
 	if err := s.requireActorPermission(ctx, actor, rbac.PermUsersWrite); err != nil {
 		return nil, err
 	}
 	tx, err := s.users.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "transaction_begin", target, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	before, err := s.users.GetWorkerForUpdate(ctx, tx, target)
 	if err != nil {
-		return nil, err
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "worker_snapshot_before", target, err)
 	}
 	areaID, positionID := beforeArea(before), beforePosition(before)
 	if in.AreaID != nil || in.PositionID != nil {
@@ -153,15 +164,20 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 			return nil, apperr.Invalid("Área y cargo deben actualizarse juntos.",
 				map[string]string{"area_id": "Seleccione área y cargo.", "position_id": "Seleccione área y cargo."})
 		}
-		area, err := s.org.GetArea(ctx, *in.AreaID)
+		area, err := s.org.GetAreaForUpdate(ctx, tx, *in.AreaID)
 		if err != nil {
-			return nil, err
+			return nil, s.invalidAdminArea(ctx, target, err)
 		}
 		if area.Status != "active" {
 			return nil, apperr.Invalid("El área está inactiva.", map[string]string{"area_id": "Seleccione un área activa."})
 		}
-		if err := s.org.ValidatePositionForArea(ctx, *in.AreaID, *in.PositionID); err != nil {
-			return nil, err
+		position, err := s.org.GetPositionForUpdate(ctx, tx, *in.PositionID)
+		if err != nil {
+			return nil, s.invalidAdminPosition(ctx, target, err)
+		}
+		if position.Status != "active" || position.AreaID != area.ID {
+			return nil, apperr.Invalid("El cargo seleccionado no pertenece al área o está inactivo.",
+				map[string]string{"position_id": "Seleccione un cargo activo del área elegida."})
 		}
 		areaID, positionID = in.AreaID, in.PositionID
 	}
@@ -182,11 +198,11 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 		}
 	}
 	if err := s.users.AdminUpdateTx(ctx, tx, target, areaID, positionID, status); err != nil {
-		return nil, err
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "worker_update", target, err)
 	}
 	after, err := s.users.GetWorkerForUpdate(ctx, tx, target)
 	if err != nil {
-		return nil, err
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "worker_snapshot_after", target, err)
 	}
 	changed := users.ChangedFields(*before, *after)
 	if len(changed) > 0 {
@@ -205,13 +221,35 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 				"result":          "applied",
 			},
 		}); err != nil {
-			return nil, err
+			return nil, diagnostic.Wrap(ctx, s.log, operation, "audit_insert", target, err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, err
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "transaction_commit", target, err)
 	}
-	return s.users.GetByID(ctx, target)
+	updated, err := s.users.GetByID(ctx, target)
+	if err != nil {
+		return nil, diagnostic.Wrap(ctx, s.log, operation, "final_user_read", target, err)
+	}
+	return updated, nil
+}
+
+func (s *Service) invalidAdminArea(ctx context.Context, target uuid.UUID, err error) error {
+	var appErr *apperr.Error
+	if errors.As(err, &appErr) && appErr.Status == 404 {
+		return apperr.Invalid("El área seleccionada no existe.",
+			map[string]string{"area_id": "Seleccione un área válida."})
+	}
+	return diagnostic.Wrap(ctx, s.log, "admin.update_worker", "area_validation", target, err)
+}
+
+func (s *Service) invalidAdminPosition(ctx context.Context, target uuid.UUID, err error) error {
+	var appErr *apperr.Error
+	if errors.As(err, &appErr) && appErr.Status == 404 {
+		return apperr.Invalid("El cargo seleccionado no existe.",
+			map[string]string{"position_id": "Seleccione un cargo válido."})
+	}
+	return diagnostic.Wrap(ctx, s.log, "admin.update_worker", "position_validation", target, err)
 }
 
 func afterID(ref *users.OrgRef) *uuid.UUID {

@@ -245,21 +245,6 @@ func translatePositionError(err error) error {
 	return err
 }
 
-// ValidatePositionForArea aplica también la regla de base de datos en el límite del caso de uso.
-func (r *Repository) ValidatePositionForArea(ctx context.Context, areaID, positionID uuid.UUID) error {
-	var ok bool
-	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM positions
-		WHERE id=$1 AND area_id=$2 AND status='active')`, positionID, areaID).Scan(&ok)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return apperr.Invalid("El cargo seleccionado no pertenece al área o está inactivo.",
-			map[string]string{"position_id": "Seleccione un cargo activo del área elegida."})
-	}
-	return nil
-}
-
 func uniqueSlug(ctx context.Context, base string, exists func(context.Context, string) (bool, error)) (string, error) {
 	if base == "" {
 		base = "item"

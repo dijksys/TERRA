@@ -35,6 +35,25 @@ func TestMigrationsSeedAndAudit(t *testing.T) {
 	if err != nil || total != 1 || len(events) != 1 || events[0].Action != "integration.test" {
 		t.Fatalf("auditoría: %v total=%d events=%v", err, total, events)
 	}
+
+	tx, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := repo.RecordTx(context.Background(), tx, audit.Event{
+		Action: "integration.bad_metadata", TargetType: "test", Metadata: map[string]any{"bad": make(chan int)},
+	}); err == nil {
+		t.Fatal("RecordTx convirtió un error de serialización en un evento vacío")
+	}
+	var inserted int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events
+		WHERE action='integration.bad_metadata'`).Scan(&inserted); err != nil {
+		t.Fatal(err)
+	}
+	if inserted != 0 {
+		t.Fatalf("evento inválido insertado: %d", inserted)
+	}
 }
 
 type workerSnapshotMetadata struct {
@@ -125,6 +144,15 @@ func TestWorkerHistoryMigrationReconcilesWithoutLoss(t *testing.T) {
 	adminLegacyID := insertHistory(adminID, nil, nil, &areaA, &posA,
 		"", "", "Área Histórica A", "Cargo Histórico A", nil, base.Add(2*time.Minute))
 
+	// Dos cambios rápidos del mismo trabajador deben conservar su identidad.
+	rapidA := base.Add(10 * time.Minute)
+	rapidAID := insertHistory(workerID, &areaB, &posB, &areaA, &posA,
+		"Área Histórica B", "Cargo Histórico B", "Área Histórica A", "Cargo Histórico A",
+		&adminID, rapidA)
+	rapidBID := insertHistory(workerID, &areaA, &posA, &areaB, &posB,
+		"Área Histórica A", "Cargo Histórico A", "Área Histórica B", "Cargo Histórico B",
+		&adminID, rapidA.Add(time.Second))
+
 	if _, err := pool.Exec(ctx, `INSERT INTO audit_events
 		(actor_user_id, action, target_type, target_id, metadata_json, created_at)
 		VALUES ($1,'admin.user.updated','user',$2,$3,$4)`,
@@ -133,6 +161,21 @@ func TestWorkerHistoryMigrationReconcilesWithoutLoss(t *testing.T) {
 		t.Fatal(err)
 	}
 	matchedEventID := latestAuditID(t, pool, "admin.user.updated", workerID.String())
+	for _, rapid := range []struct {
+		area, position uuid.UUID
+		at             time.Time
+	}{
+		{areaB, posB, rapidA.Add(time.Second)},
+		{areaA, posA, rapidA.Add(2 * time.Second)},
+	} {
+		if _, err := pool.Exec(ctx, `INSERT INTO audit_events
+			(actor_user_id, action, target_type, target_id, metadata_json, created_at)
+			VALUES ($1,'admin.user.updated','user',$2,$3,$4)`,
+			adminID, workerID.String(), `{"kind":"worker","previous_status":"active","status":"active","area_id":"`+
+				rapid.area.String()+`","position_id":"`+rapid.position.String()+`","result":"applied"}`, rapid.at); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	body, err := migrations.FS.ReadFile("0013_worker_history_audit_unification.sql")
 	if err != nil {
@@ -190,12 +233,22 @@ func TestWorkerHistoryMigrationReconcilesWithoutLoss(t *testing.T) {
 		t.Fatalf("legado administrativo: %+v", adminLegacy)
 	}
 
+	rapidAEvent := historyMetadata(t, pool, rapidAID)
+	rapidBEvent := historyMetadata(t, pool, rapidBID)
+	if rapidAEvent.After.Area == nil || rapidAEvent.After.Area.Name != "Área Histórica B" ||
+		rapidBEvent.After.Area == nil || rapidBEvent.After.Area.Name != "Área Histórica A" {
+		t.Fatalf("cambios rápidos mal reconciliados: %+v %+v", rapidAEvent, rapidBEvent)
+	}
+	if rapidAEvent.LegacyID == rapidBEvent.LegacyID {
+		t.Fatal("dos cambios rápidos compartieron el mismo evento")
+	}
+
 	var originals, linked int
 	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT (metadata_json->>'legacy_organization_history_id'))
 		FROM audit_events WHERE metadata_json->>'origin'='organization_history'`).Scan(&linked); err != nil {
 		t.Fatal(err)
 	}
-	originals = 3
+	originals = 5
 	if linked != originals {
 		t.Fatalf("registros históricos originales=%d enlazados=%d", originals, linked)
 	}
@@ -218,4 +271,70 @@ func contains(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+func TestWorkerHistoryMigrationFailsSafelyOnAmbiguity(t *testing.T) {
+	pool := helpers.Pool(t)
+	ctx := context.Background()
+	areaA, posA := helpers.SeedOrganization(t, pool, "Área Ambigua A", "Cargo Ambiguo A")
+	areaB, posB := helpers.SeedOrganization(t, pool, "Área Ambigua B", "Cargo Ambiguo B")
+	workerID := helpers.SeedUser(t, pool, areaA, posA, "active")
+	adminID := seedAccount(t, pool, "Admin Ambigüedad", []string{"admin"}, nil, nil, "active")
+	if _, err := pool.Exec(ctx, `CREATE TABLE organization_history (
+		id bigserial PRIMARY KEY,
+		user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+		area_id uuid REFERENCES areas (id) ON DELETE RESTRICT,
+		position_id uuid REFERENCES positions (id) ON DELETE RESTRICT,
+		previous_area_id uuid REFERENCES areas (id) ON DELETE RESTRICT,
+		previous_position_id uuid REFERENCES positions (id) ON DELETE RESTRICT,
+		actor_user_id uuid REFERENCES users (id) ON DELETE SET NULL,
+		created_at timestamptz NOT NULL DEFAULT now(),
+		area_name_snapshot text NOT NULL DEFAULT '',
+		position_name_snapshot text NOT NULL DEFAULT '',
+		previous_area_name_snapshot text NOT NULL DEFAULT '',
+		previous_position_name_snapshot text NOT NULL DEFAULT ''
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `INSERT INTO organization_history
+		(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id, created_at,
+		 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'Área Ambigua B','Cargo Ambiguo B','Área Ambigua A','Cargo Ambiguo A')`,
+		workerID, areaB, posB, areaA, posA, adminID, at); err != nil {
+		t.Fatal(err)
+	}
+	for offset := 1; offset <= 2; offset++ {
+		if _, err := pool.Exec(ctx, `INSERT INTO audit_events
+			(actor_user_id, action, target_type, target_id, metadata_json, created_at)
+			VALUES ($1,'admin.user.updated','user',$2,$3,$4)`,
+			adminID, workerID.String(), `{"kind":"worker","previous_status":"active","status":"active","area_id":"`+
+				areaB.String()+`","position_id":"`+posB.String()+`","result":"applied"}`, at.Add(time.Duration(offset)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body, err := migrations.FS.ReadFile("0013_worker_history_audit_unification.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(body)); err == nil {
+		t.Fatal("la migración aceptó una correspondencia ambigua")
+	}
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.tables
+		WHERE table_name='organization_history')`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("la tabla se retiró pese a la ambigüedad")
+	}
+	var events int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events
+		WHERE metadata_json->>'origin'='organization_history'`).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if events != 0 {
+		t.Fatalf("se enriquecieron eventos ambiguos: %d", events)
+	}
 }

@@ -167,21 +167,29 @@ func (r *Repository) Begin(ctx context.Context) (pgx.Tx, error) {
 }
 
 // GetWorkerForUpdate bloquea al trabajador y devuelve su estado y nombres organizativos.
+// El bloqueo se toma en una sentencia previa para que las uniones de área y cargo se
+// resuelvan después del commit concurrente, sin snapshots parciales.
 func (r *Repository) GetWorkerForUpdate(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (*WorkerSnapshot, error) {
+	var locked uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT u.id FROM users u
+		WHERE u.id = $1 AND `+workerCondition("u")+` FOR UPDATE OF u`, userID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound("Trabajador no encontrado.")
+	}
+	if err != nil {
+		return nil, err
+	}
 	var s WorkerSnapshot
 	var areaID, positionID *uuid.UUID
 	var areaName, positionName string
-	err := tx.QueryRow(ctx, `SELECT u.status, u.first_name, u.last_name, u.display_name,
+	err = tx.QueryRow(ctx, `SELECT u.status, COALESCE(u.first_name,''), COALESCE(u.last_name,''), COALESCE(u.display_name,''),
 		u.area_id, COALESCE(a.name,''), u.position_id, COALESCE(p.name,'')
 		FROM users u
 		LEFT JOIN areas a ON a.id = u.area_id
 		LEFT JOIN positions p ON p.id = u.position_id
-		WHERE u.id = $1 AND `+workerCondition("u")+` FOR UPDATE OF u`, userID).
+		WHERE u.id = $1`, userID).
 		Scan(&s.Status, &s.FirstName, &s.LastName, &s.DisplayName,
 			&areaID, &areaName, &positionID, &positionName)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, apperr.NotFound("Trabajador no encontrado.")
-	}
 	if err != nil {
 		return nil, err
 	}

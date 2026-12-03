@@ -6,33 +6,35 @@ CREATE INDEX IF NOT EXISTS audit_events_target_created_idx
     ON audit_events (target_type, target_id, created_at DESC, id DESC);
 
 -- Solo se acepta un emparejamiento determinista por trabajador, actor, acción,
--- asignación posterior y proximidad temporal. Cada evento se usa una sola vez.
+-- asignación posterior y proximidad temporal. Si una fila o un evento admite más
+-- de un candidato, la migración falla en lugar de asignar snapshots arbitrarios.
+CREATE TEMP TABLE migration_history_candidates ON COMMIT DROP AS
+SELECT h.id AS history_id, a.id AS event_id
+FROM organization_history h
+JOIN audit_events a
+  ON a.target_type = 'user'
+ AND a.target_id = h.user_id::text
+ AND a.action IN ('admin.user.updated', 'user.profile.updated')
+ AND a.actor_user_id IS NOT DISTINCT FROM h.actor_user_id
+ AND a.created_at >= h.created_at - interval '5 seconds'
+ AND a.created_at <= h.created_at + interval '5 minutes'
+ AND (a.metadata_json->>'area_id') IS NOT DISTINCT FROM (h.area_id::text)
+ AND (a.metadata_json->>'position_id') IS NOT DISTINCT FROM (h.position_id::text)
+ AND (a.action <> 'admin.user.updated' OR a.metadata_json->>'kind' = 'worker');
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM migration_history_candidates GROUP BY history_id HAVING count(*) > 1) THEN
+        RAISE EXCEPTION 'Correspondencia histórica ambigua: una fila coincide con varios eventos.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM migration_history_candidates GROUP BY event_id HAVING count(*) > 1) THEN
+        RAISE EXCEPTION 'Correspondencia histórica ambigua: un evento coincide con varias filas.';
+    END IF;
+END;
+$$;
+
 CREATE TEMP TABLE migration_history_matches ON COMMIT DROP AS
-WITH candidates AS (
-    SELECT h.id AS history_id, a.id AS event_id,
-        row_number() OVER (
-            PARTITION BY h.id
-            ORDER BY GREATEST(a.created_at - h.created_at, interval '0'), a.id
-        ) AS history_rank,
-        row_number() OVER (
-            PARTITION BY a.id
-            ORDER BY GREATEST(a.created_at - h.created_at, interval '0'), h.id
-        ) AS event_rank
-    FROM organization_history h
-    JOIN audit_events a
-      ON a.target_type = 'user'
-     AND a.target_id = h.user_id::text
-     AND a.action IN ('admin.user.updated', 'user.profile.updated')
-     AND a.actor_user_id IS NOT DISTINCT FROM h.actor_user_id
-     AND a.created_at >= h.created_at - interval '5 seconds'
-     AND a.created_at <= h.created_at + interval '5 minutes'
-     AND (a.metadata_json->>'area_id') IS NOT DISTINCT FROM (h.area_id::text)
-     AND (a.metadata_json->>'position_id') IS NOT DISTINCT FROM (h.position_id::text)
-     AND (a.action <> 'admin.user.updated' OR a.metadata_json->>'kind' = 'worker')
-)
-SELECT history_id, event_id
-FROM candidates
-WHERE history_rank = 1 AND event_rank = 1;
+SELECT history_id, event_id FROM migration_history_candidates;
 
 -- Enriquecer el evento ya existente con el formato completo antes/después.
 UPDATE audit_events a

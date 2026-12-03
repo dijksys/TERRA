@@ -122,6 +122,27 @@ func SeedUser(t *testing.T, pool *pgxpool.Pool, areaID, positionID uuid.UUID, st
 	return id
 }
 
+// SeedPendingGoogleWorker reproduce una cuenta creada por CreateGoogleUser:
+// nombres NULL, display_name de Google, estado pendiente, identidad y rol user.
+func SeedPendingGoogleWorker(t *testing.T, pool *pgxpool.Pool, displayName, email string) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO users
+		(id, display_name, email, status) VALUES ($1,$2,$3,'pending_profile')`,
+		id, displayName, email); err != nil {
+		t.Fatalf("seed pending google worker: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO auth_identities (id,user_id,provider,provider_subject)
+		VALUES ($1,$2,'google',$3)`, uuid.New(), id, "google-"+id.String()); err != nil {
+		t.Fatalf("seed pending identity: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO user_roles (user_id,role_id)
+		SELECT $1,id FROM system_roles WHERE key='user'`, id); err != nil {
+		t.Fatalf("seed pending role: %v", err)
+	}
+	return id
+}
+
 func SeedPolicy(t *testing.T, pool *pgxpool.Pool, version string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO policy_versions (id,version,content)

@@ -85,6 +85,7 @@ func main() {
 	provider := drive.NewProvider(google, box)
 
 	usersSvc := users.NewService(usersRepo, orgRepo, auditRepo)
+	usersSvc.SetLogger(log)
 	orgSvc := organization.NewService(orgRepo, auditRepo)
 	driveSvc := drive.NewService(cfg, driveRepo, usersRepo, google, states, provider, box, auditRepo)
 	turnstile := &auth.Turnstile{
@@ -95,6 +96,7 @@ func main() {
 	authSvc := auth.NewService(cfg, authRepo, usersRepo, google, states, turnstile, auditRepo)
 	downloadSvc := downloads.NewService(cfg, downloadRepo, driveSvc, usersRepo, store, auditRepo)
 	adminSvc := admin.NewService(pool, usersRepo, orgRepo, auditRepo, driveRepo, downloadRepo)
+	adminSvc.SetLogger(log)
 	reportsSvc := reports.NewService(reports.NewRepository(pool), orgRepo, auditRepo, cfg.Timezone)
 	adminSvc.SetQueueWarningThreshold(cfg.Limits.QueueWarningThreshold)
 	realtimeSvc := realtime.NewService(cfg, log, pool, downloadSvc, downloadRepo, authRepo, usersRepo,

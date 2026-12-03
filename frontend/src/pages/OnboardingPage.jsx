@@ -6,7 +6,7 @@ import { Card, CardBody, LoadingBlock, PageHeader } from '../components/ui'
 import ProfileForm from '../features/profile/ProfileForm'
 
 export default function OnboardingPage() {
-  const { user, loading, pendingProfile, refresh } = useAuth()
+  const { user, loading, pendingProfile } = useAuth()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -65,10 +65,7 @@ export default function OnboardingPage() {
             <ProfileForm
               user={user}
               submitLabel="Activar mi perfil"
-              onSaved={async () => {
-                await refresh()
-                navigate('/app', { replace: true })
-              }}
+              onSaved={() => navigate('/app', { replace: true })}
             />
           </CardBody>
         </Card>

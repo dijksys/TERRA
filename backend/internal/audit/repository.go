@@ -46,7 +46,7 @@ func (r *Repository) RecordStrict(ctx context.Context, ev Event) error {
 
 // RecordTx registra el evento dentro de la transacción indicada.
 func (r *Repository) RecordTx(ctx context.Context, tx pgx.Tx, ev Event) error {
-	return r.recordWith(ctx, tx, ev, false)
+	return r.recordWith(ctx, tx, ev, true)
 }
 
 func (r *Repository) recordWith(ctx context.Context, ex execer, ev Event, strict bool) error {
