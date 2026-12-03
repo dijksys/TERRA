@@ -527,3 +527,167 @@ test('la utilidad de scrollbar es independiente del tema', async ({ page }) => {
   expect(state.scrollHeight).toBeGreaterThan(state.clientHeight)
   await scrollVertically(workspace)
 })
+
+const extensivePolicy = {
+  ...policy,
+  content: Array.from({ length: 100 }, (_, index) => {
+    const clause = index + 1
+    return [
+      `Cláusula ${clause}: disposición institucional sobre la gestión documental y el resguardo de la información.`,
+      'La institución conserva la titularidad de los documentos y define los plazos de retención aplicables a cada serie documental.',
+      'El consentimiento OAuth no sustituye la aprobación de esta política ni las obligaciones de conservación y auditoría.',
+    ].join('\n\n')
+  }).join('\n\n'),
+}
+
+async function policyPanel(page) {
+  const details = page.locator('details').filter({ hasText: 'Leer el contenido de la política' })
+  if (!(await details.evaluate((element) => element.open))) {
+    await details.locator('summary').click()
+  }
+  return details.locator('div').last()
+}
+
+async function lastClauseInView(page, content, text) {
+  return content.evaluate(
+    (element, clause) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let node
+      while ((node = walker.nextNode())) {
+        const index = node.nodeValue.indexOf(clause)
+        if (index >= 0) {
+          const range = document.createRange()
+          range.setStart(node, index)
+          range.setEnd(node, index + clause.length)
+          const box = range.getBoundingClientRect()
+          const workspace = document.querySelector('[data-testid="worker-scroll"]')
+          return {
+            top: box.top,
+            bottom: box.bottom,
+            workspaceTop: workspace.getBoundingClientRect().top,
+            workspaceBottom: workspace.getBoundingClientRect().bottom,
+            viewportBottom: window.innerHeight,
+          }
+        }
+      }
+      return null
+    },
+    text,
+  )
+}
+
+test('una política de 100 cláusulas crece sin scroll interno y se recorre con el workspace', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const viewports = [
+    { width: 1440, height: 900, name: '1440x900' },
+    { width: 1024, height: 768, name: '1024x768' },
+    { width: 768, height: 900, name: '768x900' },
+    { width: 390, height: 844, name: '390x844' },
+    { width: 360, height: 800, name: '360x800' },
+  ]
+
+  for (const theme of ['light', 'dark']) {
+    for (const viewport of viewports) {
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        hasTouch: viewport.width <= 390,
+        isMobile: viewport.width <= 390,
+      })
+      await context.addInitScript((value) => localStorage.setItem('terra-theme', value), theme)
+      const page = await context.newPage()
+      const label = `${viewport.name} ${theme}`
+      await mockApi(page, 'user', extensivePolicy)
+      await page.goto('/app/drive')
+      await expect(page.getByRole('heading', { name: 'Conexión de Google Drive', level: 1 })).toBeVisible()
+      await page.getByText('Leer el contenido de la política').click()
+
+      const content = await policyPanel(page)
+      await expect(content).toContainText('Cláusula 100')
+      const workspace = page.getByTestId('worker-scroll')
+
+      const contentState = await content.evaluate((element) => {
+        const computed = getComputedStyle(element)
+        return {
+          maxHeight: computed.maxHeight,
+          overflowY: computed.overflowY,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+          height: element.getBoundingClientRect().height,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        }
+      })
+      expect(contentState.maxHeight, label).toBe('none')
+      expect(contentState.overflowY, label).toBe('visible')
+      expect(Math.abs(contentState.scrollHeight - contentState.clientHeight), label).toBeLessThanOrEqual(2)
+      expect(contentState.height, label).toBeGreaterThan(viewport.height)
+      expect(contentState.scrollWidth, label).toBeLessThanOrEqual(contentState.clientWidth)
+
+      const innerScroll = await content.evaluate((element) => {
+        element.scrollTop = 500
+        return element.scrollTop
+      })
+      expect(innerScroll, `scroll interno en ${label}`).toBe(0)
+
+      const workspaceState = await expectHiddenScrollbar(workspace)
+      expect(workspaceState.overflowY, label).toBe('auto')
+      expect(workspaceState.scrollHeight, label).toBeGreaterThan(workspaceState.clientHeight)
+
+      const box = await content.boundingBox()
+      await workspace.evaluate((element) => {
+        element.scrollTop = 0
+      })
+      await page.mouse.move(box.x + box.width / 2, Math.min(box.y + 120, viewport.height - 80))
+      await page.mouse.wheel(0, 600)
+      await page.waitForTimeout(150)
+      const wheelScroll = await workspace.evaluate((element) => element.scrollTop)
+      expect(wheelScroll, `rueda en ${label}`).toBeGreaterThan(0)
+      expect(await content.evaluate((element) => element.scrollTop), `scroll interno tras rueda en ${label}`).toBe(0)
+
+      if (viewport.width <= 390) {
+        const client = await context.newCDPSession(page)
+        await workspace.evaluate((element) => {
+          element.scrollTop = 0
+        })
+        await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+        const touchX = Math.round(box.x + box.width / 2)
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: touchX, y: Math.round(viewport.height * 0.7) }],
+        })
+        for (let y = Math.round(viewport.height * 0.68); y >= viewport.height * 0.35; y -= 40) {
+          await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y }] })
+        }
+        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await page.waitForTimeout(300)
+        const touchScroll = await workspace.evaluate((element) => element.scrollTop)
+        expect(touchScroll, `gesto táctil en ${label}`).toBeGreaterThan(0)
+        expect(await content.evaluate((element) => element.scrollTop), `scroll interno tras toque en ${label}`).toBe(0)
+      }
+
+      await content.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+      const lastClause = await lastClauseInView(page, content, 'Cláusula 100')
+      expect(lastClause, `última cláusula en ${label}`).not.toBeNull()
+      expect(lastClause.bottom, `última cláusula visible en ${label}`).toBeLessThanOrEqual(
+        Math.min(lastClause.workspaceBottom, lastClause.viewportBottom) + 1,
+      )
+      expect(lastClause.top, `última cláusula dentro del área visible en ${label}`).toBeGreaterThanOrEqual(
+        lastClause.workspaceTop - 1,
+      )
+
+      await page.waitForTimeout(400)
+      await workspace.evaluate((element) => {
+        element.scrollTop = 0
+      })
+      await page.waitForTimeout(100)
+      expect(await workspace.evaluate((element) => element.scrollTop), `retorno al inicio en ${label}`).toBe(0)
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
+      expect(overflow.scrollWidth, `desbordamiento horizontal en ${label}`).toBeLessThanOrEqual(overflow.clientWidth)
+      await context.close()
+    }
+  }
+})
