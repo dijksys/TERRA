@@ -54,7 +54,7 @@ const workers = Array.from({ length: 6 }, (_, index) => ({
   last_login_at: '2026-11-07T18:00:00Z',
 }))
 
-async function mockApi(page, role = 'admin') {
+async function mockApi(page, role = 'admin', policyData = policy) {
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) {
@@ -71,7 +71,7 @@ async function mockApi(page, role = 'admin') {
       })
     }
     if (path.endsWith('/public/policy')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(policy) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(policyData) })
     }
     if (path.endsWith('/me/drive/connection')) {
       return route.fulfill({
@@ -88,7 +88,7 @@ async function mockApi(page, role = 'admin') {
             policy_consent_version: policy.version,
             policy_consent_at: '2026-11-07T18:00:00Z',
           },
-          policy,
+          policy: policyData,
         }),
       })
     }
@@ -354,18 +354,142 @@ test('el drawer móvil conserva scroll vertical sin barra', async ({ page }) => 
   await expect(drawer.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
 })
 
-test('el disclosure de Google Drive conserva scroll sin barra', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('el acordeón de política separa encabezado y contenido sin scroll interno', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await mockApi(page, 'user')
   await page.goto('/app/drive')
   await expect(page.getByRole('heading', { name: 'Conexión de Google Drive', level: 1 })).toBeVisible()
-  await page.getByText('Leer el contenido de la política').click()
 
-  const body = page.locator('.disclosure-body')
-  const state = await expectHiddenScrollbar(body)
-  expect(state.overflowY).toBe('auto')
-  expect(state.scrollHeight).toBeGreaterThan(state.clientHeight)
-  await scrollVertically(body)
+  const details = page.locator('details').filter({ hasText: 'Leer el contenido de la política' })
+  const summary = details.locator('summary')
+  const content = details.locator('div').last()
+  await expect(summary).toBeVisible()
+  expect(await details.evaluate((element) => element.open)).toBe(false)
+  await expect(content).toBeHidden()
+
+  const consentBefore = await page.getByText(/Aceptó esta versión el/).textContent()
+  await summary.click()
+  await expect(content).toBeVisible()
+  expect(await details.evaluate((element) => element.open)).toBe(true)
+
+  const [summaryBox, contentBox] = await Promise.all([summary.boundingBox(), content.boundingBox()])
+  const gap = contentBox.y - (summaryBox.y + summaryBox.height)
+  expect(gap, 'separación entre encabezado y contenido').toBeGreaterThanOrEqual(10)
+  expect(gap, 'separación entre encabezado y contenido').toBeLessThanOrEqual(14)
+  expect(contentBox.width).toBeLessThanOrEqual(summaryBox.width + 1)
+
+  const style = await content.evaluate((element) => {
+    const computed = getComputedStyle(element)
+    return {
+      maxHeight: computed.maxHeight,
+      overflowY: computed.overflowY,
+      whiteSpace: computed.whiteSpace,
+      borderRadius: computed.borderRadius,
+      borderWidth: computed.borderTopWidth,
+      background: computed.backgroundColor,
+      color: computed.color,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }
+  })
+  expect(style.maxHeight).toBe('none')
+  expect(style.overflowY).toBe('visible')
+  expect(style.scrollHeight).toBeLessThanOrEqual(style.clientHeight + 1)
+  expect(style.whiteSpace).toBe('pre-wrap')
+  expect(style.borderRadius).not.toBe('0px')
+  expect(parseFloat(style.borderWidth)).toBeGreaterThan(0)
+  expect(style.color).not.toBe(style.background)
+  expect(await content.textContent()).toBe(policy.content)
+
+  const summaryBackground = await summary.evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(style.background).not.toBe(summaryBackground)
+
+  await page.waitForTimeout(250)
+  const chevronRotation = await summary.locator('svg').evaluate((element) => {
+    const computed = getComputedStyle(element)
+    return `${computed.rotate} ${computed.transform}`
+  })
+  expect(chevronRotation).toContain('180deg')
+  expect(await page.getByText(/Aceptó esta versión el/).textContent()).toBe(consentBefore)
+
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth)
+
+  await summary.click()
+  await expect(content).toBeHidden()
+  await page.waitForTimeout(250)
+  const closedRotation = await summary.locator('svg').evaluate((element) => {
+    const computed = getComputedStyle(element)
+    return `${computed.rotate} ${computed.transform}`
+  })
+  expect(closedRotation.trim()).toBe('none none')
+})
+
+test('la altura del contenido se adapta a políticas cortas y extensas en todos los tamaños', async ({ page }) => {
+  const shortPolicy = {
+    ...policy,
+    content: 'Política breve aprobada.\n\nSegundo párrafo con una sola línea.',
+  }
+  const measure = async () => {
+    const content = page.locator('details').filter({ hasText: 'Leer el contenido de la política' }).locator('div').last()
+    await content.locator('..').locator('summary').click()
+    return content.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      textHeight: element.scrollHeight,
+      maxHeight: getComputedStyle(element).maxHeight,
+      overflowY: getComputedStyle(element).overflowY,
+    }))
+  }
+
+  await mockApi(page, 'user', shortPolicy)
+  await page.goto('/app/drive')
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const short = await measure()
+    expect(short.height, `política corta a ${width}px`).toBeLessThan(160)
+    expect(Math.abs(short.height - short.textHeight)).toBeLessThanOrEqual(3)
+    expect(short.maxHeight).toBe('none')
+    expect(short.overflowY).toBe('visible')
+    await page.locator('details').filter({ hasText: 'Leer el contenido de la política' }).locator('summary').click()
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }))
+    expect(overflow.scrollWidth, `desbordamiento a ${width}px`).toBeLessThanOrEqual(overflow.clientWidth)
+  }
+
+  await page.unroute('**/api/v1/**')
+  await mockApi(page, 'user')
+  await page.evaluate(() => localStorage.setItem('terra-theme', 'dark'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  const long = await measure()
+  expect(long.height).toBeGreaterThan(1000)
+  expect(Math.abs(long.height - long.textHeight)).toBeLessThanOrEqual(3)
+  expect(long.maxHeight).toBe('none')
+  expect(long.overflowY).toBe('visible')
+})
+
+test('el contenido de la política no desborda con cadenas largas', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await mockApi(page, 'user', { ...policy, content: `Inicio ${'X'.repeat(400)} fin` })
+  await page.goto('/app/drive')
+  await page.getByText('Leer el contenido de la política').click()
+  const content = page.locator('details').filter({ hasText: 'Leer el contenido de la política' }).locator('div').last()
+  await expect(content).toContainText('fin')
+  const overflow = await content.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }))
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth)
+  const documentOverflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(documentOverflow.scrollWidth).toBeLessThanOrEqual(documentOverflow.clientWidth)
 })
 
 test('las tablas conservan scroll horizontal sin barra visible', async ({ page }) => {

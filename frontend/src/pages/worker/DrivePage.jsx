@@ -212,12 +212,12 @@ export default function WorkerDrive() {
                     Versión vigente <strong className="text-slate-700">{policy.version}</strong> · publicada el{' '}
                     {formatDate(policy.published_at)}
                   </p>
-                  <details className="disclosure group mt-3">
-                    <summary className="disclosure-summary">
+                  <details className="group mt-3">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-border bg-surface-secondary px-4 py-3 text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden">
                       Leer el contenido de la política
-                      <ChevronDown className="h-4 w-4 transition group-open:rotate-180" aria-hidden="true" />
+                      <ChevronDown className="h-4 w-4 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
                     </summary>
-                    <div className="disclosure-body scrollbar-hidden max-h-64 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
+                    <div className="mt-3 w-full min-w-0 whitespace-pre-wrap break-words rounded-2xl border border-border bg-card p-4 text-sm leading-relaxed text-slate-600 sm:p-5">
                       {policy.content}
                     </div>
                   </details>
