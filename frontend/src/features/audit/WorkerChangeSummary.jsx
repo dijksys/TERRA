@@ -20,6 +20,7 @@ function eventTitle(event, fields) {
   const personal = fields.includes('first_name') || fields.includes('last_name')
   const organizational = fields.includes('area') || fields.includes('position')
   if (event.action === 'user.profile.updated') {
+    if (fields.includes('status') && organizational) return 'Trabajador actualizado'
     if (personal && organizational) return 'Perfil personal y organizativo actualizado'
     if (personal) return 'Datos personales actualizados'
     if (organizational) return 'Asignación organizativa actualizada'

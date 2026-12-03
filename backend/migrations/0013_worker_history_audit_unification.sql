@@ -132,21 +132,42 @@ SET metadata_json = a.metadata_json || jsonb_build_object(
         CASE WHEN COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'last_name' THEN 'last_name'::text END,
         CASE WHEN h.previous_area_id IS DISTINCT FROM h.area_id THEN 'area'::text END,
         CASE WHEN h.previous_position_id IS DISTINCT FROM h.position_id THEN 'position'::text END,
-        CASE WHEN a.metadata_json ? 'previous_status'
-                  AND (a.metadata_json->>'previous_status') IS DISTINCT FROM (a.metadata_json->>'status')
+        CASE WHEN COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'status'
+                  OR (
+                      jsonb_typeof(a.metadata_json->'before') = 'object'
+                      AND a.metadata_json->'before' ? 'status'
+                      AND jsonb_typeof(a.metadata_json->'after') = 'object'
+                      AND a.metadata_json->'after' ? 'status'
+                      AND (a.metadata_json->'before'->'status') IS DISTINCT FROM (a.metadata_json->'after'->'status')
+                  )
+                  OR (
+                      a.metadata_json ? 'previous_status'
+                      AND a.metadata_json ? 'status'
+                      AND (a.metadata_json->'previous_status') IS DISTINCT FROM (a.metadata_json->'status')
+                  )
              THEN 'status'::text END
     ], NULL)),
     'before', jsonb_build_object(
-        'status', CASE WHEN a.metadata_json ? 'previous_status'
-                       THEN to_jsonb(a.metadata_json->>'previous_status') ELSE 'null'::jsonb END,
+        'status', CASE
+            WHEN jsonb_typeof(a.metadata_json->'before') = 'object'
+                 AND a.metadata_json->'before' ? 'status'
+                THEN a.metadata_json->'before'->'status'
+            WHEN a.metadata_json ? 'previous_status'
+                THEN to_jsonb(a.metadata_json->>'previous_status')
+            ELSE 'null'::jsonb END,
         'area', CASE WHEN h.previous_area_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'id', h.previous_area_id, 'name', h.previous_area_name_snapshot) END,
         'position', CASE WHEN h.previous_position_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'id', h.previous_position_id, 'name', h.previous_position_name_snapshot) END
     ),
     'after', jsonb_build_object(
-        'status', CASE WHEN a.metadata_json ? 'status'
-                       THEN to_jsonb(a.metadata_json->>'status') ELSE 'null'::jsonb END,
+        'status', CASE
+            WHEN jsonb_typeof(a.metadata_json->'after') = 'object'
+                 AND a.metadata_json->'after' ? 'status'
+                THEN a.metadata_json->'after'->'status'
+            WHEN a.metadata_json ? 'status'
+                THEN to_jsonb(a.metadata_json->>'status')
+            ELSE 'null'::jsonb END,
         'area', CASE WHEN h.area_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'id', h.area_id, 'name', h.area_name_snapshot) END,
         'position', CASE WHEN h.position_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(

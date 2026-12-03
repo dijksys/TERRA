@@ -217,4 +217,43 @@ describe('WorkerDetailPage', () => {
     expect(await screen.findByText('No fue posible cargar la actividad.')).toBeInTheDocument()
     expect(screen.queryByText('Sin cambios registrados.')).not.toBeInTheDocument()
   })
+
+  it('presenta la activación de perfil como trabajador actualizado con ambos estados', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === '/admin/users/worker-1') {
+        return Promise.resolve({
+          user: worker,
+          drive_connection: null,
+          activity: [{
+            id: 9, action: 'user.profile.updated', actor_name: 'María Fernanda',
+            created_at: '2026-11-10T15:30:00Z',
+            metadata: {
+              kind: 'worker', changed_fields: ['status', 'area', 'position'], result: 'applied',
+              before: {
+                status: 'pending_profile',
+                area: { id: 'area-2', name: 'Recursos Humanos' },
+                position: { id: 'pos-2', name: 'Jefatura' },
+              },
+              after: {
+                status: 'active',
+                area: { id: 'area-1', name: 'Sistemas' },
+                position: { id: 'pos-1', name: 'Analista' },
+              },
+            },
+          }],
+        })
+      }
+      if (path === '/admin/areas') return Promise.resolve({ data: [] })
+      if (path === '/admin/areas/area-1/positions') return Promise.resolve({ data: [] })
+      return Promise.reject(new Error(`ruta inesperada ${path}`))
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'María Fernanda' })
+
+    expect(screen.getByText('Trabajador actualizado')).toBeInTheDocument()
+    expect(screen.getByText('Antes')).toBeInTheDocument()
+    expect(screen.getByText('Después')).toBeInTheDocument()
+    expect(screen.getAllByText(/Perfil pendiente/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Activo/).length).toBeGreaterThan(0)
+  })
 })

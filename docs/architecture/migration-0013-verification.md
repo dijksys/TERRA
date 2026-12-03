@@ -85,3 +85,21 @@ La versión anterior de 0013 pudo descartar `first_name` y `last_name` al recons
 `changed_fields`. Si la consulta devuelve `con_nombre=0` y `con_apellidos=0`, esos
 indicadores históricos no son recuperables desde los datos actuales. No se deben
 inventar ni crear una migración que simule su recuperación.
+
+## Estados en eventos de perfil
+
+La versión endurecida de 0013 reconstruye `before.status` y `after.status` con esta
+prioridad:
+
+1. `metadata_json.before.status` o `metadata_json.after.status`.
+2. `metadata_json.previous_status` o `metadata_json.status`.
+3. JSON null si ninguna fuente contiene el estado.
+
+`changed_fields.status` se conserva si ya existía o si alguna fuente demuestra una
+transición real. La igualdad de estados no genera un cambio ficticio.
+
+En la base local, los siete eventos `user.profile.updated` con
+`origin=organization_history` tienen las claves `before.status` y `after.status`
+presentes con valor JSON null, sin `previous_status` ni `status` superiores. Esos estados
+no son recuperables desde los datos actuales y no se deben inferir con el estado vigente
+del trabajador.
