@@ -282,34 +282,3 @@ func uniqueSlug(ctx context.Context, base string, exists func(context.Context, s
 func (r *Repository) SlugForArea(ctx context.Context, base string) (string, error) {
 	return uniqueSlug(ctx, base, r.AreaSlugTaken)
 }
-
-func (r *Repository) History(ctx context.Context, userID uuid.UUID) ([]History, error) {
-	rows, err := r.pool.Query(ctx, `SELECT h.id,
-		COALESCE(NULLIF(h.area_name_snapshot,''), a.name, ''),
-		COALESCE(NULLIF(h.position_name_snapshot,''), p.name, ''),
-		COALESCE(NULLIF(h.previous_area_name_snapshot,''), pa.name, ''),
-		COALESCE(NULLIF(h.previous_position_name_snapshot,''), pp.name, ''),
-		COALESCE(NULLIF(btrim(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''), u.display_name, 'Sistema'),
-		h.created_at
-		FROM organization_history h
-		LEFT JOIN areas a ON a.id = h.area_id
-		LEFT JOIN positions p ON p.id = h.position_id
-		LEFT JOIN areas pa ON pa.id = h.previous_area_id
-		LEFT JOIN positions pp ON pp.id = h.previous_position_id
-		LEFT JOIN users u ON u.id = h.actor_user_id
-		WHERE h.user_id=$1 ORDER BY h.created_at DESC LIMIT 50`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []History{}
-	for rows.Next() {
-		var h History
-		if err := rows.Scan(&h.ID, &h.AreaName, &h.PositionName, &h.PreviousAreaName,
-			&h.PreviousPositionName, &h.ActorName, &h.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	return out, rows.Err()
-}

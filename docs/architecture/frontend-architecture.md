@@ -186,11 +186,12 @@ reales y conserva el almacenamiento como tarjeta informativa. Las páginas de tr
 trabajos y conexiones inicializan sus filtros desde `useSearchParams`; los grupos
 `status=active` y `status=attention` son alias de consulta del backend.
 
-## Historial organizativo
+## Historial de cambios
 
-`WorkerDetailPage` presenta los eventos en una línea de tiempo descendente con fecha, actor,
-asignación anterior y nueva. Usa los snapshots de nombres entregados por el backend y no
-resuelve nombres históricos desde el catálogo actual.
+`WorkerDetailPage` presenta `activity` en una línea de tiempo descendente con fecha, actor,
+campos modificados y snapshots anteriores/nuevos de estado, área y cargo. El mismo evento de
+`audit_events` se comparte con `AuditPage` mediante `WorkerChangeSummary`, que prioriza los
+nombres históricos y nunca sustituye áreas o cargos por UUID.
 
 ## Selector remoto de trabajadores
 

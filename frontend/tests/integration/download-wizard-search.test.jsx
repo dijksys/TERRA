@@ -62,7 +62,7 @@ function defaultGet(path) {
   if (detail) {
     const id = detail[1]
     const user = id === otherWorker.id ? otherWorker : worker
-    return Promise.resolve({ user, organization_history: [] })
+    return Promise.resolve({ user, activity: [] })
   }
   if (url.pathname.endsWith('/drive/connection')) {
     return Promise.resolve({ connection, policy })
@@ -190,7 +190,7 @@ describe('Selector remoto de trabajadores', () => {
       email: 'fuera@example.test',
     }
     api.get.mockImplementation((path) => {
-      if (path === `/admin/users/${third.id}`) return Promise.resolve({ user: third, organization_history: [] })
+      if (path === `/admin/users/${third.id}`) return Promise.resolve({ user: third, activity: [] })
       if (path === `/admin/users/${third.id}/drive/connection`) return Promise.resolve({ connection, policy })
       if (path.startsWith('/admin/users?')) return Promise.resolve({ data: [worker], pagination: { total: 45 } })
       return defaultGet(path)
@@ -205,7 +205,7 @@ describe('Selector remoto de trabajadores', () => {
 
   it('conserva los avisos sin iconos decorativos', async () => {
     api.get.mockImplementation((path) => {
-      if (path === `/admin/users/${worker.id}`) return Promise.resolve({ user: worker, organization_history: [] })
+      if (path === `/admin/users/${worker.id}`) return Promise.resolve({ user: worker, activity: [] })
       if (path.endsWith('/drive/connection')) return Promise.resolve({ connection, policy: null })
       return defaultGet(path)
     })

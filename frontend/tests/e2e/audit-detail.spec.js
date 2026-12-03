@@ -40,10 +40,17 @@ const workerUpdatedEvent = {
   target_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   metadata: {
     kind: 'worker',
-    previous_status: 'active',
-    status: 'suspended',
-    area_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-    position_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    changed_fields: ['status', 'area', 'position'],
+    before: {
+      status: 'active',
+      area: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Recursos Humanos' },
+      position: { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Jefatura' },
+    },
+    after: {
+      status: 'suspended',
+      area: { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Sistemas' },
+      position: { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'Analista' },
+    },
     result: 'applied',
   },
   created_at: '2026-11-07T18:05:00Z',
@@ -246,10 +253,13 @@ test('el administrador consulta el detalle contextual de la auditoría', async (
   await expect(page.getByLabel('Filtrar por acción')).toHaveValue('download_job.created')
 
   dialog = await openDetail(page, 'Trabajador actualizado')
-  await expect(dialog.getByText('Estado anterior')).toBeVisible()
-  await expect(dialog.getByText('Estado actual')).toBeVisible()
-  await expect(dialog.getByText('Activo')).toBeVisible()
-  await expect(dialog.getByText('Suspendido')).toBeVisible()
+  await expect(dialog.getByText('Antes', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Después', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/Recursos Humanos/)).toBeVisible()
+  await expect(dialog.getByText(/Sistemas/)).toBeVisible()
+  await expect(dialog.getByText(/Activo/)).toBeVisible()
+  await expect(dialog.getByText(/Suspendido/)).toBeVisible()
+  await expect(dialog.getByText('cccccccc-cccc-4ccc-8ccc-cccccccccccc')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   dialog = await openDetail(page, 'Google Drive conectado')

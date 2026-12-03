@@ -18,6 +18,28 @@ const worker = {
   last_login_at: '2026-11-03T12:00:00Z',
 }
 
+const activity = [{
+  id: 2,
+  action: 'admin.user.updated',
+  actor_name: 'Ada Admin',
+  target_type: 'user',
+  target_id: worker.id,
+  created_at: '2026-11-03T12:00:00Z',
+  metadata: {
+    kind: 'worker', changed_fields: ['status', 'area', 'position'], result: 'applied',
+    before: {
+      status: 'active',
+      area: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Sistemas' },
+      position: { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Analista' },
+    },
+    after: {
+      status: 'suspended',
+      area: { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Área Dos' },
+      position: { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Cargo Dos' },
+    },
+  },
+}]
+
 const principalAdmin = {
   id: '11111111-1111-4111-8111-111111111111',
   first_name: 'Ada',
@@ -76,7 +98,7 @@ test('Trabajadores excluye al administrador y permite actualizar solo a un traba
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ user: currentWorker, organization_history: [], drive_connection: null }),
+        body: JSON.stringify({ user: currentWorker, activity, drive_connection: null }),
       })
     }
     if (path.endsWith('/admin/areas')) {
@@ -103,7 +125,10 @@ test('Trabajadores excluye al administrador y permite actualizar solo a un traba
             target_type: 'user',
             target_id: worker.id,
             created_at: '2026-11-03T12:00:00Z',
-            metadata: { kind: 'worker', previous_status: 'active', status: 'suspended', result: 'applied' },
+            metadata: {
+              kind: 'worker', changed_fields: ['status'], result: 'applied',
+              before: { status: 'active' }, after: { status: 'suspended' },
+            },
           }],
           pagination: { page: 1, page_size: 25, total: 1 },
         }),
@@ -148,6 +173,9 @@ test('Trabajadores excluye al administrador y permite actualizar solo a un traba
     status: 'suspended',
   })
   await expect(page.locator('dl').getByText('Suspendido')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Historial de cambios' })).toBeVisible()
+  await expect(page.getByText('Trabajador actualizado', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Área Dos/).first()).toBeVisible()
 
   await page.getByRole('link', { name: 'Auditoría' }).click()
   await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible()
@@ -155,7 +183,7 @@ test('Trabajadores excluye al administrador y permite actualizar solo a un traba
   await page.getByRole('button', { name: 'Ver detalle de Trabajador actualizado' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'Trabajador actualizado', level: 2 })).toBeVisible()
-  await expect(dialog.getByText('Estado anterior')).toBeVisible()
-  await expect(dialog.getByText('Estado actual')).toBeVisible()
-  await expect(dialog.getByText('Suspendido')).toBeVisible()
+  await expect(dialog.getByText('Antes')).toBeVisible()
+  await expect(dialog.getByText('Después')).toBeVisible()
+  await expect(dialog.getByText(/Suspendido/)).toBeVisible()
 })

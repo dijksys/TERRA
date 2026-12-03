@@ -78,7 +78,7 @@ func Reset(t *testing.T, pool *pgxpool.Pool) {
 		job_events, download_items, stored_files, download_job_file_roots, download_job_roots, download_jobs,
 		download_job_progress,
 		drive_node_parents, drive_nodes, drive_connections, sessions, oauth_states,
-		local_credentials, user_roles, auth_identities, organization_history,
+		local_credentials, user_roles, auth_identities,
 		audit_events, policy_versions, bootstrap_state, users, positions, areas
 		RESTART IDENTITY CASCADE`)
 	if err != nil {

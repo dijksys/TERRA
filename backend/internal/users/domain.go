@@ -100,3 +100,32 @@ func (u User) FullName() string {
 		return u.FirstName + " " + u.LastName
 	}
 }
+
+// ChangedFields compara snapshots reales. Devuelve los campos efectivamente
+// modificados y nunca incluye valores personales.
+func ChangedFields(before, after WorkerSnapshot) []string {
+	fields := []string{}
+	if before.Status != after.Status {
+		fields = append(fields, "status")
+	}
+	if !sameOrgRef(before.Area, after.Area) {
+		fields = append(fields, "area")
+	}
+	if !sameOrgRef(before.Position, after.Position) {
+		fields = append(fields, "position")
+	}
+	if before.FirstName != after.FirstName {
+		fields = append(fields, "first_name")
+	}
+	if before.LastName != after.LastName {
+		fields = append(fields, "last_name")
+	}
+	return fields
+}
+
+func sameOrgRef(a, b *OrgRef) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.ID == b.ID
+}

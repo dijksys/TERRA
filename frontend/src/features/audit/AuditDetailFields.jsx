@@ -1,5 +1,6 @@
 import { Badge } from '../../components/ui'
 import AuditResponsibilities from './AuditResponsibilities'
+import WorkerChangeSummary, { hasWorkerChange } from './WorkerChangeSummary'
 import { USER_STATUS } from '../../utils/format'
 import {
   AUDIT_FIELD_LABELS,
@@ -99,9 +100,14 @@ export default function AuditDetailFields({ event, definition }) {
   const metadata = safeAuditMetadata(event.metadata)
   const rows = []
   const organizationEvent = ['area.created', 'area.updated', 'position.created', 'position.updated'].includes(event.action)
+  const workerChange = hasWorkerChange(event)
+  const skip = new Set(workerChange
+    ? ['before', 'after', 'changed_fields', 'previous_status', 'status', 'area_id', 'position_id', 'kind']
+    : [])
 
   for (const key of definition.fields || []) {
     if (organizationEvent && key === 'responsibilities') continue
+    if (skip.has(key)) continue
     if (key === 'version') {
       if (event.target_id) rows.push({ key, value: event.target_id })
       continue
@@ -114,6 +120,7 @@ export default function AuditDetailFields({ event, definition }) {
   const shown = new Set(rows.map((row) => row.key))
   for (const [key, value] of Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b))) {
     if (organizationEvent && key === 'responsibilities') continue
+    if (skip.has(key)) continue
     if (!shown.has(key) && key !== 'result') rows.push({ key, value })
   }
 
@@ -122,6 +129,11 @@ export default function AuditDetailFields({ event, definition }) {
       <h3 id="audit-context-title" className="mb-2 text-sm font-semibold text-slate-900">
         Detalle del evento
       </h3>
+      {workerChange ? (
+        <div className="mb-4">
+          <WorkerChangeSummary event={event} />
+        </div>
+      ) : null}
       {organizationEvent ? (
         <div className="mb-4">
           <AuditResponsibilities action={event.action} value={metadata.responsibilities} />

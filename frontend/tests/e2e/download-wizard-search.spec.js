@@ -64,7 +64,7 @@ async function mockWizard(page) {
     const detail = url.pathname.match(/\/admin\/users\/([^/]+)$/)
     if (detail) {
       const worker = workerRows.find((item) => item.id === detail[1])
-      return worker ? json({ user: worker, organization_history: [] }) : json({ error: { message: 'no encontrado' } }, 404)
+      return worker ? json({ user: worker, activity: [] }) : json({ error: { message: 'no encontrado' } }, 404)
     }
     if (url.pathname.endsWith('/drive/connection')) {
       return json({

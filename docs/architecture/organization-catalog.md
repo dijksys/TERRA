@@ -114,7 +114,7 @@ históricos.
 - regenera los nombres normalizados;
 - conserva snapshots de nombres históricos antes de remapear;
 - consolida áreas duplicadas de forma determinista;
-- remapea cargos, trabajadores, trabajos e historial;
+- remapea cargos, trabajadores, trabajos e historial; la migración `0013` traslada después ese historial a `audit_events` y retira `organization_history`;
 - falla de forma transaccional si encuentra conflictos de responsabilidades;
 - crea la restricción única final de áreas.
 

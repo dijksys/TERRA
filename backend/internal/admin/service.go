@@ -103,9 +103,9 @@ func (s *Service) Users(ctx context.Context, f users.ListFilter) ([]users.User, 
 }
 
 type UserDetail struct {
-	User            *users.User            `json:"user"`
-	DriveConnection *drive.Connection      `json:"drive_connection,omitempty"`
-	History         []organization.History `json:"organization_history"`
+	User            *users.User       `json:"user"`
+	DriveConnection *drive.Connection `json:"drive_connection,omitempty"`
+	Activity        []audit.Event     `json:"activity"`
 }
 
 func (s *Service) User(ctx context.Context, id uuid.UUID) (*UserDetail, error) {
@@ -113,13 +113,16 @@ func (s *Service) User(ctx context.Context, id uuid.UUID) (*UserDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	detail := &UserDetail{User: user, History: []organization.History{}}
+	detail := &UserDetail{User: user, Activity: []audit.Event{}}
 	if conn, err := s.drive.GetByUser(ctx, id); err == nil {
 		detail.DriveConnection = conn
 	}
-	history, err := s.org.History(ctx, id)
-	if err == nil {
-		detail.History = history
+	activity, err := s.audit.ListWorkerActivity(ctx, id, 50)
+	if err != nil {
+		return nil, err
+	}
+	if activity != nil {
+		detail.Activity = activity
 	}
 	return detail, nil
 }
@@ -134,12 +137,17 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 	if err := s.requireActorPermission(ctx, actor, rbac.PermUsersWrite); err != nil {
 		return nil, err
 	}
-	current, err := s.users.GetWorkerByID(ctx, target)
+	tx, err := s.users.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	previousStatus := current.Status
-	areaID, positionID := current.AreaID, current.PositionID
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	before, err := s.users.GetWorkerForUpdate(ctx, tx, target)
+	if err != nil {
+		return nil, err
+	}
+	areaID, positionID := beforeArea(before), beforePosition(before)
 	if in.AreaID != nil || in.PositionID != nil {
 		if in.AreaID == nil || in.PositionID == nil {
 			return nil, apperr.Invalid("Área y cargo deben actualizarse juntos.",
@@ -157,7 +165,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 		}
 		areaID, positionID = in.AreaID, in.PositionID
 	}
-	status := users.Status(current.Status)
+	status := before.Status
 	if in.Status != nil {
 		status = users.Status(*in.Status)
 		switch status {
@@ -173,20 +181,58 @@ func (s *Service) UpdateUser(ctx context.Context, actor uuid.UUID, target uuid.U
 			return nil, apperr.Conflict("cannot_suspend_self", "No puede suspender o desactivar su propia cuenta.")
 		}
 	}
-	updated, err := s.users.AdminUpdate(ctx, target, areaID, positionID, status, actor)
+	if err := s.users.AdminUpdateTx(ctx, tx, target, areaID, positionID, status); err != nil {
+		return nil, err
+	}
+	after, err := s.users.GetWorkerForUpdate(ctx, tx, target)
 	if err != nil {
 		return nil, err
 	}
-	s.audit.Record(ctx, audit.Event{ActorUserID: &actor, Action: "admin.user.updated", TargetType: "user",
-		TargetID: target.String(), Metadata: map[string]any{
-			"kind":            "worker",
-			"previous_status": string(previousStatus),
-			"status":          string(status),
-			"area_id":         areaID,
-			"position_id":     positionID,
-			"result":          "applied",
-		}, IPHash: ipHash})
-	return updated, nil
+	changed := users.ChangedFields(*before, *after)
+	if len(changed) > 0 {
+		if err := s.audit.RecordTx(ctx, tx, audit.Event{
+			ActorUserID: &actor, Action: "admin.user.updated", TargetType: "user",
+			TargetID: target.String(), IPHash: ipHash,
+			Metadata: map[string]any{
+				"kind":            "worker",
+				"changed_fields":  changed,
+				"before":          before.Metadata(),
+				"after":           after.Metadata(),
+				"previous_status": string(before.Status),
+				"status":          string(after.Status),
+				"area_id":         afterID(after.Area),
+				"position_id":     afterID(after.Position),
+				"result":          "applied",
+			},
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.users.GetByID(ctx, target)
+}
+
+func afterID(ref *users.OrgRef) *uuid.UUID {
+	if ref == nil {
+		return nil
+	}
+	return &ref.ID
+}
+
+func beforeArea(s *users.WorkerSnapshot) *uuid.UUID {
+	if s.Area == nil {
+		return nil
+	}
+	return &s.Area.ID
+}
+
+func beforePosition(s *users.WorkerSnapshot) *uuid.UUID {
+	if s.Position == nil {
+		return nil
+	}
+	return &s.Position.ID
 }
 
 type AdministrativeAccount struct {

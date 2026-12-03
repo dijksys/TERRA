@@ -27,14 +27,8 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (*User, error) {
 }
 
 // UpdateOwnProfile valida ambos campos y la relación área/cargo antes de escribir.
+// La modificación y su evento de auditoría se confirman en la misma transacción.
 func (s *Service) UpdateOwnProfile(ctx context.Context, userID uuid.UUID, in UpdateProfileInput, ipHash string) (*User, error) {
-	current, err := s.repo.GetByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	if !current.IsWorker() {
-		return nil, apperr.Forbidden("Solo las cuentas de trabajador pueden actualizar su perfil organizativo.")
-	}
 	in.FirstName = strings.TrimSpace(in.FirstName)
 	in.LastName = strings.TrimSpace(in.LastName)
 	fields := map[string]string{}
@@ -51,6 +45,25 @@ func (s *Service) UpdateOwnProfile(ctx context.Context, userID uuid.UUID, in Upd
 	if len(fields) > 0 {
 		return nil, apperr.Invalid("Complete todos los campos obligatorios.", fields)
 	}
+
+	current, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !current.IsWorker() {
+		return nil, apperr.Forbidden("Solo las cuentas de trabajador pueden actualizar su perfil organizativo.")
+	}
+
+	tx, err := s.repo.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	before, err := s.repo.GetWorkerForUpdate(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
 	area, err := s.org.GetArea(ctx, *in.AreaID)
 	if err != nil {
 		return nil, err
@@ -62,10 +75,31 @@ func (s *Service) UpdateOwnProfile(ctx context.Context, userID uuid.UUID, in Upd
 	if err := s.org.ValidatePositionForArea(ctx, *in.AreaID, *in.PositionID); err != nil {
 		return nil, err
 	}
-	if err := s.repo.UpdateProfile(ctx, userID, in, userID); err != nil {
+	if err := s.repo.UpdateProfileTx(ctx, tx, userID, in); err != nil {
 		return nil, err
 	}
-	s.audit.Record(ctx, audit.Event{ActorUserID: &userID, Action: "user.profile.updated", TargetType: "user",
-		TargetID: userID.String(), Metadata: map[string]any{"area_id": in.AreaID, "position_id": in.PositionID}, IPHash: ipHash})
+	after, err := s.repo.GetWorkerForUpdate(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	changed := ChangedFields(*before, *after)
+	if len(changed) > 0 {
+		if err := s.audit.RecordTx(ctx, tx, audit.Event{
+			ActorUserID: &userID, Action: "user.profile.updated", TargetType: "user",
+			TargetID: userID.String(), IPHash: ipHash,
+			Metadata: map[string]any{
+				"kind":           "worker",
+				"changed_fields": changed,
+				"before":         before.Metadata(),
+				"after":          after.Metadata(),
+				"result":         "applied",
+			},
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return s.repo.GetByID(ctx, userID)
 }

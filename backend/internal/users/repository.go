@@ -140,48 +140,67 @@ type UpdateProfileInput struct {
 	PositionID *uuid.UUID `json:"position_id"`
 }
 
-func (r *Repository) UpdateProfile(ctx context.Context, userID uuid.UUID, in UpdateProfileInput, actorID uuid.UUID) error {
-	tx, err := r.pool.Begin(ctx)
+// OrgRef identifica un área o cargo con el nombre vigente al momento del cambio.
+type OrgRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// WorkerSnapshot es el estado mínimo y auditable de un trabajador.
+type WorkerSnapshot struct {
+	Status      Status  `json:"status"`
+	Area        *OrgRef `json:"area"`
+	Position    *OrgRef `json:"position"`
+	FirstName   string  `json:"-"`
+	LastName    string  `json:"-"`
+	DisplayName string  `json:"-"`
+}
+
+// Metadata expone solo estado y asignación; los nombres personales no se auditan.
+func (s WorkerSnapshot) Metadata() map[string]any {
+	return map[string]any{"status": s.Status, "area": s.Area, "position": s.Position}
+}
+
+// Begin abre la transacción que comparten la modificación y su evento de auditoría.
+func (r *Repository) Begin(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.Begin(ctx)
+}
+
+// GetWorkerForUpdate bloquea al trabajador y devuelve su estado y nombres organizativos.
+func (r *Repository) GetWorkerForUpdate(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (*WorkerSnapshot, error) {
+	var s WorkerSnapshot
+	var areaID, positionID *uuid.UUID
+	var areaName, positionName string
+	err := tx.QueryRow(ctx, `SELECT u.status, u.first_name, u.last_name, u.display_name,
+		u.area_id, COALESCE(a.name,''), u.position_id, COALESCE(p.name,'')
+		FROM users u
+		LEFT JOIN areas a ON a.id = u.area_id
+		LEFT JOIN positions p ON p.id = u.position_id
+		WHERE u.id = $1 AND `+workerCondition("u")+` FOR UPDATE OF u`, userID).
+		Scan(&s.Status, &s.FirstName, &s.LastName, &s.DisplayName,
+			&areaID, &areaName, &positionID, &positionName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound("Trabajador no encontrado.")
+	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	if areaID != nil {
+		s.Area = &OrgRef{ID: *areaID, Name: areaName}
+	}
+	if positionID != nil {
+		s.Position = &OrgRef{ID: *positionID, Name: positionName}
+	}
+	return &s, nil
+}
 
-	var prevArea, prevPosition *uuid.UUID
-	var isWorker bool
-	if err := tx.QueryRow(ctx, `SELECT u.area_id, u.position_id, `+workerCondition("u")+`
-		FROM users u WHERE u.id = $1 FOR UPDATE`, userID).
-		Scan(&prevArea, &prevPosition, &isWorker); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return apperr.NotFound("Usuario no encontrado.")
-		}
-		return err
-	}
-	if !isWorker {
-		return apperr.Forbidden("Solo las cuentas de trabajador pueden actualizar su perfil organizativo.")
-	}
-
-	if _, err := tx.Exec(ctx, `UPDATE users SET first_name = $2, last_name = $3, area_id = $4, position_id = $5,
+// UpdateProfileTx actualiza el perfil dentro de la transacción del caso de uso.
+func (r *Repository) UpdateProfileTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in UpdateProfileInput) error {
+	_, err := tx.Exec(ctx, `UPDATE users SET first_name = $2, last_name = $3, area_id = $4, position_id = $5,
 		display_name = btrim($2 || ' ' || $3), status = CASE WHEN status = 'pending_profile' THEN 'active' ELSE status END,
 		updated_at = now() WHERE id = $1`,
-		userID, in.FirstName, in.LastName, in.AreaID, in.PositionID); err != nil {
-		return err
-	}
-
-	if prevArea != in.AreaID || prevPosition != in.PositionID {
-		if _, err := tx.Exec(ctx, `INSERT INTO organization_history
-			(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id,
-			 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
-			VALUES ($1,$2,$3,$4,$5,$6,
-			 COALESCE((SELECT name FROM areas WHERE id=$2),''),
-			 COALESCE((SELECT name FROM positions WHERE id=$3),''),
-			 COALESCE((SELECT name FROM areas WHERE id=$4),''),
-			 COALESCE((SELECT name FROM positions WHERE id=$5),''))`,
-			userID, in.AreaID, in.PositionID, prevArea, prevPosition, actorID); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
+		userID, in.FirstName, in.LastName, in.AreaID, in.PositionID)
+	return err
 }
 
 type ListFilter struct {
@@ -251,48 +270,13 @@ func (r *Repository) List(ctx context.Context, f ListFilter) ([]User, int, error
 	return out, total, rows.Err()
 }
 
-// AdminUpdate aplica cambios organizativos o de estado y registra el historial.
-func (r *Repository) AdminUpdate(ctx context.Context, userID uuid.UUID, areaID, positionID *uuid.UUID, status Status, actorID uuid.UUID) (*User, error) {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var prevArea, prevPosition *uuid.UUID
-	var isWorker bool
-	if err := tx.QueryRow(ctx, `SELECT u.area_id, u.position_id, `+workerCondition("u")+`
-		FROM users u WHERE u.id = $1 FOR UPDATE`, userID).
-		Scan(&prevArea, &prevPosition, &isWorker); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, apperr.NotFound("Trabajador no encontrado.")
-		}
-		return nil, err
-	}
-	if !isWorker {
-		return nil, apperr.NotFound("Trabajador no encontrado.")
-	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET area_id=$2, position_id=$3, status=$4, updated_at=now()
-		WHERE id=$1`, userID, areaID, positionID, status); err != nil {
-		return nil, err
-	}
-	if prevArea != areaID || prevPosition != positionID {
-		if _, err := tx.Exec(ctx, `INSERT INTO organization_history
-			(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id,
-			 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
-			VALUES ($1,$2,$3,$4,$5,$6,
-			 COALESCE((SELECT name FROM areas WHERE id=$2),''),
-			 COALESCE((SELECT name FROM positions WHERE id=$3),''),
-			 COALESCE((SELECT name FROM areas WHERE id=$4),''),
-			 COALESCE((SELECT name FROM positions WHERE id=$5),''))`,
-			userID, areaID, positionID, prevArea, prevPosition, actorID); err != nil {
-			return nil, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	return r.GetByID(ctx, userID)
+// AdminUpdateTx aplica cambios organizativos o de estado dentro de la transacción
+// que también persiste el evento de auditoría.
+func (r *Repository) AdminUpdateTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID,
+	areaID, positionID *uuid.UUID, status Status) error {
+	_, err := tx.Exec(ctx, `UPDATE users SET area_id=$2, position_id=$3, status=$4, updated_at=now()
+		WHERE id=$1`, userID, areaID, positionID, status)
+	return err
 }
 
 func (r *Repository) ListAdministrative(ctx context.Context, f ListFilter) ([]User, int, error) {

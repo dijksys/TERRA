@@ -480,7 +480,7 @@ paths:
   /admin/users/{id}:
     get:
       tags: [Administración]
-      summary: Detalle de trabajador, conexión e historial
+      summary: Detalle de trabajador, conexión y actividad auditada
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1429,24 +1429,15 @@ components:
         target_id: { type: string }
         metadata: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
-    OrganizationHistory:
-      type: object
-      properties:
-        id: { type: integer, format: int64 }
-        area_name: { type: string }
-        position_name: { type: string }
-        previous_area_name: { type: string }
-        previous_position_name: { type: string }
-        actor_name: { type: string }
-        created_at: { type: string, format: date-time }
     WorkerDetail:
       type: object
       properties:
         user: { $ref: "#/components/schemas/User" }
         drive_connection: { $ref: "#/components/schemas/Connection" }
-        organization_history:
+        activity:
           type: array
-          items: { $ref: "#/components/schemas/OrganizationHistory" }
+          description: Eventos de audit_events limitados al trabajador solicitado.
+          items: { $ref: "#/components/schemas/AuditEvent" }
     Dashboard:
       type: object
       properties:

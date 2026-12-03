@@ -50,7 +50,7 @@ erDiagram
 | Ruta de documento única | `UNIQUE(relative_path)` en `stored_files` |
 | Idempotencia | `UNIQUE(requested_by_user_id, idempotency_key)` |
 | Snapshots y organización | columnas `*_snapshot` en `download_jobs` |
-| Historial no destruido | FKs `ON DELETE RESTRICT`; sin cascadas sobre historial documental |
+| Historial no destruido | FKs `ON DELETE RESTRICT`; los cambios de trabajador se conservan en `audit_events` |
 | Suspensión invalida sesiones | trigger `users_invalidate_sessions` |
 
 ## Tablas
@@ -59,7 +59,7 @@ erDiagram
 
 - `areas(id, name, slug, status, timestamps)`.
 - `positions(id, area_id, name, slug, normalized_name, status, timestamps)`.
-- `organization_history` conserva área/cargo anterior y nuevo, actor y fecha.
+- El historial de cambios de trabajadores vive exclusivamente en `audit_events`; `organization_history` fue retirada por la migración `0013`.
 
 Los slugs se generan al crear y **no cambian al renombrar**, porque forman parte de las rutas
 físicas de snapshots existentes.
@@ -93,9 +93,16 @@ físicas de snapshots existentes.
   último metadato de `drive_nodes`, por lo que no reconstruye valores históricos perdidos.
 - `job_events` es el historial durable de eventos operativos (no la fuente de verdad del progreso).
 - `download_job_progress` guarda un snapshot JSONB por trabajo con revisión incremental y `updated_at`.
-- `audit_events` registra actor, acción, objetivo, metadata JSON e IP hash. En las
-  operaciones organizativas el evento se inserta con `RecordTx` en la misma
-  transacción que el alta o la actualización; si falla, ambas se revierten.
+- `audit_events` registra actor, acción, objetivo, metadata JSON e IP hash y es la única
+  fuente de verdad de los cambios de trabajadores. Los eventos `admin.user.updated` y
+  `user.profile.updated` guardan `kind`, `changed_fields`, `before`, `after` y `result`;
+  los snapshots de área y cargo conservan id y nombre. La actualización y el evento se
+  insertan con `RecordTx` en la misma transacción; si falla la auditoría, ambas se revierten.
+- La migración `0013` reconcilia `organization_history` con los eventos existentes,
+  conserva los registros legacy como `worker.history.imported` o
+  `admin.account.history.imported`, verifica que no haya pérdidas ni duplicados y elimina
+  la tabla anterior. El índice `audit_events_target_created_idx` sirve la consulta de
+  actividad por trabajador.
 
 ## Índices principales
 

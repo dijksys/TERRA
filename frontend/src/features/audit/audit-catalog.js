@@ -66,12 +66,22 @@ export const AUDIT_ACTIONS = {
   'admin.user.updated': action(
     'Trabajador actualizado', 'organization',
     'Cambio de asignación organizativa o estado de un trabajador.',
-    ['previous_status', 'status', 'area_id', 'position_id'],
+    ['changed_fields', 'before', 'after', 'previous_status', 'status', 'area_id', 'position_id', 'result'],
   ),
   'user.profile.updated': action(
     'Perfil de trabajador actualizado', 'organization',
     'Actualización del perfil organizativo propio.',
-    ['area_id', 'position_id'],
+    ['changed_fields', 'before', 'after', 'area_id', 'position_id', 'result'],
+  ),
+  'worker.history.imported': action(
+    'Cambio organizativo histórico', 'organization',
+    'Asignación organizativa conservada desde el historial anterior.',
+    ['changed_fields', 'before', 'after', 'result'],
+  ),
+  'admin.account.history.imported': action(
+    'Asignación administrativa histórica', 'accounts',
+    'Asignación anterior de una cuenta administrativa conservada en la auditoría.',
+    ['changed_fields', 'before', 'after', 'result'],
   ),
   'area.created': action(
     'Área creada', 'organization',
@@ -168,6 +178,11 @@ export const AUDIT_FIELD_LABELS = {
   result: 'Resultado',
   previous_status: 'Estado anterior',
   status: 'Estado actual',
+  changed_fields: 'Campos modificados',
+  before: 'Antes',
+  after: 'Después',
+  origin: 'Procedencia',
+  legacy_organization_history_id: 'Registro histórico',
   area_id: 'Identificador del área',
   position_id: 'Identificador del cargo',
   owner_user_id: 'Propietario del Drive',

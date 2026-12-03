@@ -81,6 +81,7 @@ const (
 var operationalActions = []string{
 	"admin.user.updated",
 	"user.profile.updated",
+	"worker.history.imported",
 	"drive.connected",
 	"drive.disconnected",
 	"download_job.created",
@@ -92,16 +93,18 @@ var operationalActions = []string{
 }
 
 var operationalMetadataFields = map[string][]string{
-	"admin.user.updated":            {"kind", "previous_status", "status", "area_id", "position_id", "result"},
-	"user.profile.updated":          {"area_id", "position_id"},
-	"download_job.created":          {"scope_type", "roots", "file_roots", "selected_total"},
-	"download_job.cancel_requested": {},
-	"download_job.retried":          {},
-	"drive.connected":               {},
-	"drive.disconnected":            {},
-	"policy.accepted":               {},
-	"admin.report.exported":         {"report", "report_id", "format", "scope", "period", "area", "records"},
-	"download_job.items.exported":   {"job_id", "format", "records", "links_available"},
+	"admin.user.updated":             {"kind", "changed_fields", "before", "after", "previous_status", "status", "area_id", "position_id", "result"},
+	"user.profile.updated":           {"kind", "changed_fields", "before", "after", "area_id", "position_id", "result"},
+	"worker.history.imported":        {"kind", "changed_fields", "before", "after", "result", "origin", "legacy_organization_history_id"},
+	"admin.account.history.imported": {"kind", "changed_fields", "before", "after", "result", "origin", "legacy_organization_history_id"},
+	"download_job.created":           {"scope_type", "roots", "file_roots", "selected_total"},
+	"download_job.cancel_requested":  {},
+	"download_job.retried":           {},
+	"drive.connected":                {},
+	"drive.disconnected":             {},
+	"policy.accepted":                {},
+	"admin.report.exported":          {"report", "report_id", "format", "scope", "period", "area", "records"},
+	"download_job.items.exported":    {"job_id", "format", "records", "links_available"},
 }
 
 // OperationalActions devuelve una copia de la allowlist para pruebas y documentación.
@@ -194,13 +197,111 @@ func (r *Repository) List(ctx context.Context, f ListFilter) ([]Event, int, erro
 	return out, total, rows.Err()
 }
 
+// ListWorkerActivity devuelve exclusivamente los cambios del trabajador solicitado.
+// audit_events es la única fuente; el alcance queda restringido por target y acción.
+func (r *Repository) ListWorkerActivity(ctx context.Context, workerID uuid.UUID, limit int) ([]Event, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := r.pool.Query(ctx, `SELECT a.id, a.actor_user_id,
+		COALESCE(NULLIF(btrim(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''), u.display_name, 'Sistema'),
+		a.action, a.target_type, COALESCE(a.target_id,''), a.metadata_json, a.created_at
+		FROM audit_events a LEFT JOIN users u ON u.id = a.actor_user_id
+		WHERE a.target_type = 'user' AND a.target_id = $1
+		  AND a.action IN ('admin.user.updated','user.profile.updated','worker.history.imported')
+		  AND (a.action = 'user.profile.updated' OR a.metadata_json->>'kind' = 'worker')
+		ORDER BY a.created_at DESC, a.id DESC LIMIT $2`, workerID.String(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var ev Event
+		var raw []byte
+		if err := rows.Scan(&ev.ID, &ev.ActorUserID, &ev.ActorName, &ev.Action, &ev.TargetType,
+			&ev.TargetID, &raw, &ev.CreatedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(raw, &ev.Metadata)
+		ev.Metadata = sanitizeWorkerMetadata(ev.Metadata)
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
 func sanitizeOperational(action string, metadata map[string]any) map[string]any {
+	if action == "admin.user.updated" || action == "user.profile.updated" ||
+		action == "worker.history.imported" || action == "admin.account.history.imported" {
+		return sanitizeWorkerMetadata(metadata)
+	}
 	allowed := operationalMetadataFields[action]
 	out := map[string]any{}
 	for _, field := range allowed {
 		if value, ok := metadata[field]; ok {
 			out[field] = value
 		}
+	}
+	return out
+}
+
+var workerChangedFields = map[string]bool{
+	"status": true, "area": true, "position": true, "first_name": true, "last_name": true,
+}
+
+// sanitizeWorkerMetadata permite solo las claves del formato de cambios de usuario
+// y valida recursivamente los snapshots antes y después.
+func sanitizeWorkerMetadata(metadata map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, field := range []string{"kind", "result", "previous_status", "status", "area_id", "position_id",
+		"origin", "legacy_organization_history_id"} {
+		if value, ok := metadata[field]; ok {
+			out[field] = value
+		}
+	}
+	if raw, ok := metadata["changed_fields"].([]any); ok {
+		fields := make([]string, 0, len(raw))
+		for _, item := range raw {
+			if name, ok := item.(string); ok && workerChangedFields[name] {
+				fields = append(fields, name)
+			}
+		}
+		out["changed_fields"] = fields
+	}
+	for _, field := range []string{"before", "after"} {
+		if snapshot, ok := metadata[field].(map[string]any); ok {
+			out[field] = sanitizeWorkerSnapshot(snapshot)
+		}
+	}
+	return out
+}
+
+func sanitizeWorkerSnapshot(snapshot map[string]any) map[string]any {
+	out := map[string]any{}
+	if status, ok := snapshot["status"]; ok {
+		out["status"] = status
+	}
+	for _, field := range []string{"area", "position"} {
+		value, ok := snapshot[field]
+		if !ok {
+			continue
+		}
+		if value == nil {
+			out[field] = nil
+			continue
+		}
+		ref, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		safe := map[string]any{}
+		if id, ok := ref["id"]; ok {
+			safe["id"] = id
+		}
+		if name, ok := ref["name"]; ok {
+			safe["name"] = name
+		}
+		out[field] = safe
 	}
 	return out
 }

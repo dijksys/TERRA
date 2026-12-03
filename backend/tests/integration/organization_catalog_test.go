@@ -226,48 +226,4 @@ func TestOrganizationSQLNormalizationMatchesGo(t *testing.T) {
 	}
 }
 
-func TestOrganizationHistoryPreservesNames(t *testing.T) {
-	pool := helpers.Pool(t)
-	svc := organization.NewService(organization.NewRepository(pool), audit.NewRepository(pool))
-	usersRepo := users.NewRepository(pool)
-	ctx := context.Background()
-	actor := seedOrganizationActor(t, pool)
-
-	areaA, err := svc.CreateArea(ctx, actor, "ip", "Área Origen", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	posA, err := svc.CreatePosition(ctx, actor, "ip", areaA.ID, "Cargo Origen", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	areaB, err := svc.CreateArea(ctx, actor, "ip", "Área Destino", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	posB, err := svc.CreatePosition(ctx, actor, "ip", areaB.ID, "Cargo Destino", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actorID := helpers.SeedUser(t, pool, areaA.ID, posA.ID, "active")
-	workerID := helpers.SeedUser(t, pool, areaA.ID, posA.ID, "active")
-	if _, err := usersRepo.AdminUpdate(ctx, workerID, &areaB.ID, &posB.ID, users.StatusActive, actorID); err != nil {
-		t.Fatal(err)
-	}
-	// Renombrar después del cambio no debe alterar el nombre histórico.
-	if _, err := svc.UpdateArea(ctx, actor, "ip", areaB.ID, strPtr("Área Destino Renombrada"), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.UpdatePosition(ctx, actor, "ip", posB.ID, strPtr("Cargo Destino Renombrado"), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	history, err := organization.NewRepository(pool).History(ctx, workerID)
-	if err != nil || len(history) == 0 {
-		t.Fatalf("historial: %v %v", history, err)
-	}
-	if history[0].AreaName != "Área Destino" || history[0].PositionName != "Cargo Destino" {
-		t.Fatalf("el historial perdió los nombres: %+v", history[0])
-	}
-}
-
 func strPtr(value string) *string { return &value }

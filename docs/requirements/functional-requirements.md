@@ -22,7 +22,7 @@ Convención: `RF-xx` se referencia en pruebas y criterios de aceptación.
 |---|---|---|
 | RF-10 | CRUD lógico de áreas y cargos; no borrado físico de elementos asociados. | `organization` |
 | RF-11 | Un cargo pertenece a un área; el cargo del usuario debe pertenecer a su área. | FK compuesta + validación |
-| RF-12 | Cambios de área/cargo generan historial con fecha y actor. | `organization_history` |
+| RF-12 | Los cambios de estado, área y cargo generan un único evento con actor, fecha y snapshots. | `audit_events` + `RecordTx` |
 | RF-13 | Roles de sistema `admin`/`user`, separados de los cargos. | `system_roles`, `user_roles` |
 | RF-14 | Todos los permisos se verifican en backend. | `RequireAuth/Active/Admin` + checks por recurso |
 

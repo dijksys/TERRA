@@ -19,6 +19,7 @@ import { isWorkerAccount } from '../../features/auth/roles'
 import { PERMISSIONS } from '../../features/auth/permissions'
 import { useAuth } from '../../app/AuthContext'
 import { formatDate } from '../../utils/format'
+import WorkerChangeSummary from '../../features/audit/WorkerChangeSummary'
 
 export default function WorkerDetailPage() {
   const { can } = useAuth()
@@ -104,7 +105,7 @@ export default function WorkerDetailPage() {
   if (!detail && !error) return <LoadingBlock />
   if (!detail) return <Alert tone="error">{error}</Alert>
 
-  const { user, drive_connection: connection, organization_history: history } = detail
+  const { user, drive_connection: connection, activity } = detail
   const isWorker = isWorkerAccount(user)
   const canWrite = can(PERMISSIONS.USERS_WRITE)
   const canCreateJob = can(PERMISSIONS.JOBS_CREATE)
@@ -240,37 +241,18 @@ export default function WorkerDetailPage() {
 
           <Card>
             <CardBody>
-              <h2 className="font-semibold text-slate-900">Historial organizativo</h2>
-              {history?.length ? (
+              <h2 className="font-semibold text-slate-900">Historial de cambios</h2>
+              {activity?.length ? (
                 <ol className="relative mt-4 space-y-4 before:absolute before:bottom-2 before:left-4 before:top-2 before:w-px before:bg-slate-200">
-                  {history.map((entry) => (
+                  {activity.map((entry) => (
                     <li key={entry.id} className="relative pl-10">
                       <span className="absolute left-2.5 top-4 h-3 w-3 rounded-full border-2 border-surface-tertiary bg-brand-600" aria-hidden="true" />
-                      <div className="rounded-xl border border-border bg-surface p-3 text-sm">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <p className="text-xs text-slate-500">{formatDate(entry.created_at)}</p>
-                          <p className="text-xs font-medium text-slate-600">{entry.actor_name || 'Sistema'}</p>
-                        </div>
-                        <div className="mt-2 grid gap-2 @md:grid-cols-2">
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Antes</p>
-                            <p className="mt-0.5 break-words text-slate-600">
-                              {entry.previous_area_name || 'Sin área'} / {entry.previous_position_name || 'Sin cargo'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Después</p>
-                            <p className="mt-0.5 break-words font-medium text-slate-800">
-                              {entry.area_name || 'Sin área'} / {entry.position_name || 'Sin cargo'}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                      <WorkerChangeSummary event={entry} />
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="mt-2 text-sm text-slate-500">Sin cambios organizativos registrados.</p>
+                <p className="mt-2 text-sm text-slate-500">Sin cambios registrados.</p>
               )}
             </CardBody>
           </Card>

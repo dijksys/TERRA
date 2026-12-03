@@ -37,7 +37,7 @@ flowchart LR
 |---|---|
 | `auth` | OAuth de identidad, login local, sesiones, CSRF, Turnstile, RBAC, middleware |
 | `users` | Perfil, estados y asignación vigente |
-| `organization` | Áreas, cargos, historial organizativo |
+| `organization` | Catálogo de áreas y cargos |
 | `drive` | OAuth Drive, conexión, metadatos, carpetas, exportación/descarga |
 | `downloads` | Cola, trabajos, worker, progreso, documentos y acceso a archivos |
 | `storage` | Rutas relativas, sanitización, contención, `.part`, rename, espacio libre |
@@ -83,7 +83,7 @@ sequenceDiagram
 - Sin Redis/RabbitMQ.
 - Sin `drive.file` como sustituto de `drive.readonly`.
 - Sin refresh tokens en el navegador.
-- Sin borrado de historial al suspender/desactivar.
+- Sin borrado del historial de auditoría al suspender o desactivar; los cambios de trabajador viven en `audit_events`.
 - Sin claves ni tokens en registros.
 - Sin descargas dentro de una petición HTTP.
 

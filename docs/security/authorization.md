@@ -71,13 +71,20 @@ operaciones dependen exclusivamente de `admin.accounts.*`.
   puede elegirlo con parámetros como `scope=full`.
 - La auditoría operacional usa una allowlist explícita:
   `admin.user.updated` (solo `metadata.kind=worker`), `user.profile.updated`,
+  `worker.history.imported` (solo `metadata.kind=worker`),
   `drive.connected`, `drive.disconnected`, `download_job.created`,
   `download_job.cancel_requested`, `download_job.retried`, `download_job.items.exported`, `policy.accepted` y
   `admin.report.exported` con metadatos operativos acotados. Las exportaciones
   institucionales se excluyen del alcance operacional mediante
   `metadata.scope='operational'`; la ausencia del metadato también se excluye.
-- Los metadatos operacionales se sanean por acción. Nunca se exponen IPHash, correos,
-  claves de idempotencia, secretos ni contenido documental.
+- Los metadatos operacionales se sanean por acción. En los cambios de trabajador solo se
+  permiten `kind`, `changed_fields`, `before`, `after`, `result` y los campos heredados de
+  estado o asignación; los snapshots aceptan exclusivamente `status`, `area.id`,
+  `area.name`, `position.id` y `position.name`. Nunca se exponen IPHash, correos, nombres
+  personales, claves de idempotencia, secretos ni contenido documental.
+- `GET /admin/users/{id}` entrega `activity` desde `audit_events` filtrado por el
+  trabajador de la ruta. No exige `AUDIT_READ` adicional, pero la consulta no acepta
+  parámetros para leer la actividad de otro usuario.
 - El COUNT, los filtros y la paginación se calculan con las mismas restricciones de alcance.
 - Dashboard, Auditoría y los reportes de auditoría usan exactamente el mismo alcance resuelto en servidor.
 - Las altas y cambios de áreas/cargos registran `area.*` y `position.*` con sus

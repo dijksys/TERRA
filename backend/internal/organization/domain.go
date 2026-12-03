@@ -31,13 +31,3 @@ type Position struct {
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
-
-type History struct {
-	ID                   int64     `json:"id"`
-	AreaName             string    `json:"area_name,omitempty"`
-	PositionName         string    `json:"position_name,omitempty"`
-	PreviousAreaName     string    `json:"previous_area_name,omitempty"`
-	PreviousPositionName string    `json:"previous_position_name,omitempty"`
-	ActorName            string    `json:"actor_name,omitempty"`
-	CreatedAt            time.Time `json:"created_at"`
-}

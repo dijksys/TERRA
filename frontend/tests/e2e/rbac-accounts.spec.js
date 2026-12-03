@@ -131,7 +131,7 @@ async function mockApi(page, { user, permissions, accounts = [] }) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ user: worker, organization_history: [], drive_connection: null }),
+        body: JSON.stringify({ user: worker, activity: [], drive_connection: null }),
       })
     }
     if (path.endsWith('/admin/areas')) {

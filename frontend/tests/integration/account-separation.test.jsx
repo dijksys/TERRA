@@ -44,7 +44,7 @@ const administrative = {
 function routeDetail(user) {
   api.get.mockImplementation((path) => {
     if (path === `/admin/users/${user.id}`) {
-      return Promise.resolve({ user, organization_history: [], drive_connection: null })
+      return Promise.resolve({ user, activity: [], drive_connection: null })
     }
     if (path === '/admin/areas') {
       return Promise.resolve({ data: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Sistemas' }] })

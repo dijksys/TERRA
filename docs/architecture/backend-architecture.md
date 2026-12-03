@@ -89,6 +89,15 @@ administrativa; eso vive en `downloads.Create` y en las políticas HTTP.
 - Logger estructurado con `service` y `request_id`.
 - Sin estado crítico en memoria: solo rate limits y el limitador de cuota (proceso único).
 
+## Historial de trabajadores
+
+`admin.Service.UpdateUser` y `users.Service.UpdateOwnProfile` abren una transacción,
+bloquean al trabajador con `SELECT ... FOR UPDATE`, comparan snapshots reales y escriben el
+evento con `audit.Repository.RecordTx` antes del commit. Si la auditoría falla, la
+actualización se revierte. `audit.Repository.ListWorkerActivity` filtra por objetivo y
+acción sobre `audit_events`, sanea los snapshots y alimenta el campo `activity` del detalle
+sin crear una segunda fuente de datos ni exigir permisos de auditoría adicionales.
+
 ## Reportes
 
 `internal/reports` mantiene un catálogo cerrado de cinco informes (`workers`, `downloads`,

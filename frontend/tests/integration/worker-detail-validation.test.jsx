@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WorkerDetailPage from '../../src/pages/admin/WorkerDetailPage'
@@ -46,7 +46,7 @@ describe('WorkerDetailPage', () => {
     auth.can.mockReturnValue(true)
     api.get.mockImplementation((path) => {
       if (path === '/admin/users/worker-1') {
-        return Promise.resolve({ user: worker, drive_connection: null, organization_history: [] })
+        return Promise.resolve({ user: worker, drive_connection: null, activity: [] })
       }
       if (path === '/admin/areas') return Promise.resolve({ data: [{ id: 'area-1', name: 'Sistemas', status: 'active' }] })
       if (path === '/admin/areas/area-1/positions') {
@@ -62,16 +62,23 @@ describe('WorkerDetailPage', () => {
         return Promise.resolve({
           user: worker,
           drive_connection: null,
-          organization_history: [
+          activity: [
             {
-              id: 2, area_name: 'Recursos Humanos', position_name: 'Jefatura',
-              previous_area_name: 'Sistemas', previous_position_name: 'Analista',
-              actor_name: 'Ada Admin', created_at: '2026-11-10T15:30:00Z',
+              id: 2, action: 'admin.user.updated', actor_name: 'Ada Admin',
+              created_at: '2026-11-10T15:30:00Z',
+              metadata: {
+                kind: 'worker', changed_fields: ['area', 'position'], result: 'applied',
+                before: { area: { id: 'area-1', name: 'Sistemas' }, position: { id: 'pos-1', name: 'Analista' } },
+                after: { area: { id: 'area-2', name: 'Recursos Humanos' }, position: { id: 'pos-2', name: 'Jefatura' } },
+              },
             },
             {
-              id: 1, area_name: 'Sistemas', position_name: 'Analista',
-              previous_area_name: '', previous_position_name: '',
-              actor_name: 'Sistema', created_at: '2026-01-01T10:00:00Z',
+              id: 1, action: 'admin.user.updated', actor_name: 'Sistema',
+              created_at: '2026-01-01T10:00:00Z',
+              metadata: {
+                kind: 'worker', changed_fields: ['status'], result: 'applied',
+                before: { status: 'active' }, after: { status: 'suspended' },
+              },
             },
           ],
         })
@@ -85,12 +92,17 @@ describe('WorkerDetailPage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'María Fernanda' })
 
-    expect(screen.getByText('Recursos Humanos / Jefatura')).toBeInTheDocument()
-    expect(screen.getAllByText('Sistemas / Analista')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'Historial de cambios' })).toBeInTheDocument()
+    expect(screen.getByText('Asignación organizativa actualizada')).toBeInTheDocument()
+    expect(screen.getByText('Estado de cuenta actualizado')).toBeInTheDocument()
+    expect(screen.getByText(/Recursos Humanos/)).toBeInTheDocument()
+    expect(screen.getByText(/Jefatura/)).toBeInTheDocument()
     expect(screen.getByText('Ada Admin')).toBeInTheDocument()
     expect(screen.getByText('Sistema')).toBeInTheDocument()
     expect(screen.getAllByText('Antes')).toHaveLength(2)
     expect(screen.getAllByText('Después')).toHaveLength(2)
+    expect(screen.getAllByText(/Activo/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Suspendido/).length).toBeGreaterThan(0)
   })
 
   it('solo lectura consulta el historial sin formulario de escritura', async () => {
@@ -100,10 +112,14 @@ describe('WorkerDetailPage', () => {
         return Promise.resolve({
           user: worker,
           drive_connection: null,
-          organization_history: [{
-            id: 1, area_name: 'Sistemas', position_name: 'Analista',
-            previous_area_name: 'Recursos Humanos', previous_position_name: 'Jefatura',
-            actor_name: 'Ada Admin', created_at: '2026-11-10T15:30:00Z',
+          activity: [{
+            id: 1, action: 'user.profile.updated', actor_name: 'María Fernanda',
+            created_at: '2026-11-10T15:30:00Z',
+            metadata: {
+              kind: 'worker', changed_fields: ['area', 'position'], result: 'applied',
+              before: { area: { id: 'area-2', name: 'Recursos Humanos' }, position: { id: 'pos-2', name: 'Jefatura' } },
+              after: { area: { id: 'area-1', name: 'Sistemas' }, position: { id: 'pos-1', name: 'Analista' } },
+            },
           }],
         })
       }
@@ -116,8 +132,9 @@ describe('WorkerDetailPage', () => {
 
     expect(screen.queryByRole('button', { name: /Guardar cambios/i })).not.toBeInTheDocument()
     expect(screen.getByText(/Su rol permite consultar este trabajador/)).toBeInTheDocument()
-    expect(screen.getByText('Recursos Humanos / Jefatura')).toBeInTheDocument()
-    expect(screen.getByText('Sistemas / Analista')).toBeInTheDocument()
+    expect(screen.getByText('Perfil organizativo actualizado')).toBeInTheDocument()
+    expect(screen.getByText(/Recursos Humanos/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Sistemas/).length).toBeGreaterThan(0)
   })
 
   it('muestra los errores del servidor junto a la asignación y conserva el formulario', async () => {
@@ -142,5 +159,43 @@ describe('WorkerDetailPage', () => {
       position_id: 'pos-1',
       status: 'active',
     }))
+  })
+
+  it('distingue el historial vacío de un error de carga y renderiza muchos eventos', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'María Fernanda' })
+    expect(screen.getByText('Sin cambios registrados.')).toBeInTheDocument()
+
+    const events = Array.from({ length: 60 }, (_, index) => ({
+      id: index + 1,
+      action: 'admin.user.updated',
+      actor_name: 'Ada Admin',
+      created_at: '2026-11-10T15:30:00Z',
+      metadata: {
+        kind: 'worker', changed_fields: ['status'], result: 'applied',
+        before: { status: 'active' }, after: { status: 'suspended' },
+      },
+    }))
+    api.get.mockImplementation((path) => {
+      if (path === '/admin/users/worker-1') {
+        return Promise.resolve({ user: worker, drive_connection: null, activity: events })
+      }
+      if (path === '/admin/areas') return Promise.resolve({ data: [] })
+      return Promise.resolve({ data: [] })
+    })
+    cleanup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'María Fernanda' })
+    expect(screen.getAllByText('Estado de cuenta actualizado')).toHaveLength(60)
+  })
+
+  it('muestra el error del backend y no lo confunde con ausencia de historial', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === '/admin/users/worker-1') return Promise.reject(new Error('No fue posible cargar la actividad.'))
+      return Promise.resolve({ data: [] })
+    })
+    renderPage()
+    expect(await screen.findByText('No fue posible cargar la actividad.')).toBeInTheDocument()
+    expect(screen.queryByText('Sin cambios registrados.')).not.toBeInTheDocument()
   })
 })

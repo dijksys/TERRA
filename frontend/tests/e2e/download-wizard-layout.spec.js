@@ -278,7 +278,7 @@ test('el selector de trabajadores ocupa el ancho disponible de la tarjeta', asyn
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ user: worker, organization_history: [] }),
+      body: JSON.stringify({ user: worker, activity: [] }),
     }),
   )
 
