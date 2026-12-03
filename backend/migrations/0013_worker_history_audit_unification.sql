@@ -7,17 +7,60 @@ CREATE INDEX IF NOT EXISTS audit_events_target_created_idx
 
 -- Solo se acepta un emparejamiento determinista por trabajador, actor, acción,
 -- asignación posterior y proximidad temporal. Además, el evento debe demostrar
--- que incluyó un cambio organizativo: changed_fields con area/position o un
--- estado sin transición. Un evento exclusivamente de estado nunca se usa como
--- evidencia de un cambio de área o cargo.
+-- que incluyó un cambio organizativo: changed_fields con area/position, o un
+-- evento histórico sin changed_fields cuya acción y metadatos permitan
+-- demostrarlo. Los eventos personales o exclusivamente de estado nunca se usan
+-- como evidencia de un cambio de área o cargo. Los snapshots, cuando existen,
+-- deben coincidir con los IDs anteriores y posteriores de organization_history.
 CREATE TEMP TABLE migration_history_candidates ON COMMIT DROP AS
 SELECT h.id AS history_id, a.id AS event_id,
     (
-        COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'area'
-        OR COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'position'
-        OR (
-            a.metadata_json ? 'previous_status'
-            AND COALESCE(a.metadata_json->>'previous_status', '') = COALESCE(a.metadata_json->>'status', '')
+        (
+            (
+                a.metadata_json ? 'changed_fields'
+                AND COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'area'
+                AND h.previous_area_id IS DISTINCT FROM h.area_id
+            )
+            OR (
+                a.metadata_json ? 'changed_fields'
+                AND COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'position'
+                AND h.previous_position_id IS DISTINCT FROM h.position_id
+            )
+            OR (
+                NOT (a.metadata_json ? 'changed_fields')
+                AND (
+                    (
+                        a.action = 'admin.user.updated'
+                        AND a.metadata_json ? 'previous_status'
+                        AND COALESCE(a.metadata_json->>'previous_status', '') = COALESCE(a.metadata_json->>'status', '')
+                    )
+                    OR (
+                        a.action = 'user.profile.updated'
+                        AND a.metadata_json ? 'area_id'
+                        AND a.metadata_json ? 'position_id'
+                    )
+                )
+            )
+        )
+        AND (
+            CASE WHEN a.metadata_json->'before' ? 'area'
+                 THEN (a.metadata_json->'before'->'area'->>'id') IS NOT DISTINCT FROM h.previous_area_id::text
+                 ELSE TRUE END
+        )
+        AND (
+            CASE WHEN a.metadata_json->'before' ? 'position'
+                 THEN (a.metadata_json->'before'->'position'->>'id') IS NOT DISTINCT FROM h.previous_position_id::text
+                 ELSE TRUE END
+        )
+        AND (
+            CASE WHEN a.metadata_json->'after' ? 'area'
+                 THEN (a.metadata_json->'after'->'area'->>'id') IS NOT DISTINCT FROM h.area_id::text
+                 ELSE TRUE END
+        )
+        AND (
+            CASE WHEN a.metadata_json->'after' ? 'position'
+                 THEN (a.metadata_json->'after'->'position'->>'id') IS NOT DISTINCT FROM h.position_id::text
+                 ELSE TRUE END
         )
     ) AS organization_evidence
 FROM organization_history h
@@ -28,8 +71,16 @@ JOIN audit_events a
  AND a.actor_user_id IS NOT DISTINCT FROM h.actor_user_id
  AND a.created_at >= h.created_at - interval '5 seconds'
  AND a.created_at <= h.created_at + interval '5 minutes'
- AND (a.metadata_json->>'area_id') IS NOT DISTINCT FROM (h.area_id::text)
- AND (a.metadata_json->>'position_id') IS NOT DISTINCT FROM (h.position_id::text)
+ AND (
+     CASE WHEN a.metadata_json->'after' ? 'area'
+          THEN a.metadata_json->'after'->'area'->>'id'
+          ELSE a.metadata_json->>'area_id' END
+ ) IS NOT DISTINCT FROM h.area_id::text
+ AND (
+     CASE WHEN a.metadata_json->'after' ? 'position'
+          THEN a.metadata_json->'after'->'position'->>'id'
+          ELSE a.metadata_json->>'position_id' END
+ ) IS NOT DISTINCT FROM h.position_id::text
  AND (a.action <> 'admin.user.updated' OR a.metadata_json->>'kind' = 'worker');
 
 DO $$
@@ -77,6 +128,8 @@ SET metadata_json = a.metadata_json || jsonb_build_object(
         WHERE xr.user_id = h.user_id AND xsr.key <> 'user'
     ) THEN 'worker' ELSE 'administrative' END,
     'changed_fields', to_jsonb(array_remove(ARRAY[
+        CASE WHEN COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'first_name' THEN 'first_name'::text END,
+        CASE WHEN COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'last_name' THEN 'last_name'::text END,
         CASE WHEN h.previous_area_id IS DISTINCT FROM h.area_id THEN 'area'::text END,
         CASE WHEN h.previous_position_id IS DISTINCT FROM h.position_id THEN 'position'::text END,
         CASE WHEN a.metadata_json ? 'previous_status'

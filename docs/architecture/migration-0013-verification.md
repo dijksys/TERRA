@@ -45,3 +45,33 @@ Sin un backup anterior a 0013 no es posible reconstruir el contenido original de
 `organization_history` ni demostrar retrospectivamente que cada emparejamiento fue
 correcto. El control reforzado de ambigüedad solo se ejecuta en bases que aún no hayan
 aplicado 0013; se valida en las pruebas de integración sobre un esquema anterior recreado.
+
+## Indicadores personales y tipos de integridad
+
+Consultas adicionales de solo lectura:
+
+```sql
+SELECT count(*) FILTER (
+           WHERE COALESCE(metadata_json->'changed_fields', '[]'::jsonb) ? 'first_name'
+       ) AS con_nombre,
+       count(*) FILTER (
+           WHERE COALESCE(metadata_json->'changed_fields', '[]'::jsonb) ? 'last_name'
+       ) AS con_apellidos,
+       count(*) FILTER (WHERE action = 'user.profile.updated') AS perfil_actualizado
+FROM audit_events
+WHERE metadata_json->>'origin' = 'organization_history';
+```
+
+La verificación distingue:
+
+- **Integridad cuantitativa:** existe un evento enlazado por cada registro original.
+- **Integridad referencial:** cada `legacy_organization_history_id` es único y apunta al
+  trabajador correcto.
+- **Integridad semántica:** los snapshots y `changed_fields` describen el mismo cambio.
+  Esta última no puede demostrarse retroactivamente sin el contenido original o un
+  backup anterior a 0013.
+
+La versión anterior de 0013 pudo descartar `first_name` y `last_name` al reconstruir
+`changed_fields`. Si la consulta devuelve `con_nombre=0` y `con_apellidos=0`, esos
+indicadores históricos no son recuperables desde los datos actuales. No se deben
+inventar ni crear una migración que simule su recuperación.

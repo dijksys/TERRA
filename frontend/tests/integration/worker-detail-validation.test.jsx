@@ -88,6 +88,15 @@ describe('WorkerDetailPage', () => {
                 before: {}, after: {},
               },
             },
+            {
+              id: 4, action: 'user.profile.updated', actor_name: 'María Fernanda',
+              created_at: '2026-01-01T08:00:00Z',
+              metadata: {
+                kind: 'worker', changed_fields: ['first_name', 'area'], result: 'applied',
+                before: { area: { id: 'area-2', name: 'Recursos Humanos' } },
+                after: { area: { id: 'area-1', name: 'Sistemas' } },
+              },
+            },
           ],
         })
       }
@@ -103,13 +112,14 @@ describe('WorkerDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'Historial de cambios' })).toBeInTheDocument()
     expect(screen.getByText('Asignación organizativa actualizada')).toBeInTheDocument()
     expect(screen.getByText('Estado de cuenta actualizado')).toBeInTheDocument()
-    expect(screen.getByText(/Recursos Humanos/)).toBeInTheDocument()
+    expect(screen.getByText('Perfil personal y organizativo actualizado')).toBeInTheDocument()
+    expect(screen.getAllByText(/Recursos Humanos/).length).toBeGreaterThan(0)
     expect(screen.getByText(/Jefatura/)).toBeInTheDocument()
     expect(screen.getByText('Ada Admin')).toBeInTheDocument()
     expect(screen.getByText('Sistema')).toBeInTheDocument()
-    expect(screen.getAllByText('Antes')).toHaveLength(2)
-    expect(screen.getAllByText('Después')).toHaveLength(2)
-    expect(screen.getByText('Datos personales actualizados')).toBeInTheDocument()
+    expect(screen.getAllByText('Antes')).toHaveLength(3)
+    expect(screen.getAllByText('Después')).toHaveLength(3)
+    expect(screen.getAllByText('Datos personales actualizados')).toHaveLength(2)
     expect(screen.getAllByText(/Activo/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Suspendido/).length).toBeGreaterThan(0)
   })
@@ -141,8 +151,8 @@ describe('WorkerDetailPage', () => {
 
     expect(screen.queryByRole('button', { name: /Guardar cambios/i })).not.toBeInTheDocument()
     expect(screen.getByText(/Su rol permite consultar este trabajador/)).toBeInTheDocument()
-    expect(screen.getByText('Perfil organizativo actualizado')).toBeInTheDocument()
-    expect(screen.getByText(/Recursos Humanos/)).toBeInTheDocument()
+    expect(screen.getByText('Asignación organizativa actualizada')).toBeInTheDocument()
+    expect(screen.getAllByText(/Recursos Humanos/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Sistemas/).length).toBeGreaterThan(0)
   })
 

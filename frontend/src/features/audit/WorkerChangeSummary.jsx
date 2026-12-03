@@ -17,9 +17,15 @@ export function hasWorkerChange(event) {
 }
 
 function eventTitle(event, fields) {
-  if (event.action === 'user.profile.updated') return 'Perfil organizativo actualizado'
-  if (event.action === 'worker.history.imported') return 'Cambio organizativo histórico'
+  const personal = fields.includes('first_name') || fields.includes('last_name')
   const organizational = fields.includes('area') || fields.includes('position')
+  if (event.action === 'user.profile.updated') {
+    if (personal && organizational) return 'Perfil personal y organizativo actualizado'
+    if (personal) return 'Datos personales actualizados'
+    if (organizational) return 'Asignación organizativa actualizada'
+    return 'Perfil actualizado'
+  }
+  if (event.action === 'worker.history.imported') return 'Cambio organizativo histórico'
   if (fields.includes('status') && organizational) return 'Trabajador actualizado'
   if (fields.includes('status')) return 'Estado de cuenta actualizado'
   if (organizational) return 'Asignación organizativa actualizada'
@@ -46,15 +52,16 @@ export default function WorkerChangeSummary({ event }) {
   const after = snapshotRows(event.metadata?.after, fields)
   const personalChanged = fields.includes('first_name') || fields.includes('last_name')
   const visible = fields.filter((field) => field === 'status' || field === 'area' || field === 'position')
+  const title = eventTitle(event, fields)
 
   return (
     <div className="rounded-xl border border-border bg-surface p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-medium text-slate-800">{eventTitle(event, fields)}</p>
+        <p className="font-medium text-slate-800">{title}</p>
         <p className="text-xs text-slate-500">{formatDate(event.created_at)}</p>
       </div>
       <p className="mt-0.5 text-xs text-slate-500">{event.actor_name || 'Sistema'}</p>
-      {personalChanged ? (
+      {personalChanged && title !== 'Datos personales actualizados' ? (
         <p className="mt-2 text-xs text-slate-500">Datos personales actualizados</p>
       ) : null}
       {visible.length > 0 ? (
