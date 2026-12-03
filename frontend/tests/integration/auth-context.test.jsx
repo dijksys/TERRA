@@ -118,6 +118,21 @@ describe('AuthProvider', () => {
     expect(screen.getByText('perfil activo')).toBeInTheDocument()
   })
 
+  it('limpia errores transitorios al sincronizar un perfil confirmado', async () => {
+    api.get.mockResolvedValue(meResponse)
+    render(<AuthProvider><AuthProbe /></AuthProvider>)
+    await screen.findByText('Ada Admin')
+
+    api.get.mockRejectedValueOnce(new Error('fallo transitorio'))
+    fireEvent.click(screen.getByRole('button', { name: 'refrescar' }))
+    expect(await screen.findByText('error:fallo transitorio')).toBeInTheDocument()
+    expect(screen.getByText('Ada Admin')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'sincronizar perfil' }))
+    await waitFor(() => expect(screen.getByText('sin error')).toBeInTheDocument())
+    expect(screen.getByText('admin')).toBeInTheDocument()
+  })
+
   it('no sincroniza un perfil confirmado si la sesión ya fue invalidada', async () => {
     api.get.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 401 }))
     function SyncProbe() {

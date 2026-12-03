@@ -5,6 +5,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -458,6 +459,162 @@ func TestWorkerHistoryMigrationRejectsInconsistentSnapshots(t *testing.T) {
 	}
 	if !exists {
 		t.Fatal("la tabla se retiró pese a snapshots inconsistentes")
+	}
+}
+
+func TestWorkerHistoryMigrationRejectsLegacyProfileWithoutChangedFields(t *testing.T) {
+	pool := helpers.Pool(t)
+	ctx := context.Background()
+	areaA, posA := helpers.SeedOrganization(t, pool, "Área Legacy Perfil A", "Cargo Legacy Perfil A")
+	areaB, posB := helpers.SeedOrganization(t, pool, "Área Legacy Perfil B", "Cargo Legacy Perfil B")
+	workerID := helpers.SeedUser(t, pool, areaA, posA, "active")
+	createLegacyOrganizationHistory(t, pool)
+	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `INSERT INTO organization_history
+		(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id, created_at,
+		 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'Área Legacy Perfil B','Cargo Legacy Perfil B','Área Legacy Perfil A','Cargo Legacy Perfil A')`,
+		workerID, areaB, posB, areaA, posA, workerID, at); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO audit_events
+		(actor_user_id, action, target_type, target_id, metadata_json, created_at)
+		VALUES ($1,'user.profile.updated','user',$2,$3,$4)`,
+		workerID, workerID.String(), `{"kind":"worker","area_id":"`+areaB.String()+
+			`","position_id":"`+posB.String()+`","result":"applied"}`, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runHistoryMigration(t, pool); err == nil {
+		t.Fatal("la migración asoció un perfil histórico sin evidencia organizativa")
+	}
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.tables
+		WHERE table_name='organization_history')`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("la tabla se retiró sin evidencia suficiente")
+	}
+	var enriched int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events
+		WHERE metadata_json->>'origin'='organization_history'`).Scan(&enriched); err != nil {
+		t.Fatal(err)
+	}
+	if enriched != 0 {
+		t.Fatalf("evento legacy enriquecido parcialmente: %d", enriched)
+	}
+}
+
+func TestWorkerHistoryMigrationRejectsIncompleteSnapshots(t *testing.T) {
+	cases := []struct {
+		name     string
+		metadata string
+	}{
+		{
+			name: "before sin area",
+			metadata: `{"kind":"worker","changed_fields":["area"],
+				"before":{"status":"active","position":{"id":"%POS_A%","name":"Cargo A"}},
+				"after":{"status":"active","area":{"id":"%AREA_B%","name":"Área B"},
+				         "position":{"id":"%POS_B%","name":"Cargo B"}},"result":"applied"}`,
+		},
+		{
+			name: "after sin position",
+			metadata: `{"kind":"worker","changed_fields":["position"],
+				"before":{"status":"active","area":{"id":"%AREA_A%","name":"Área A"},
+				          "position":{"id":"%POS_A%","name":"Cargo A"}},
+				"after":{"status":"active","area":{"id":"%AREA_B%","name":"Área B"}},
+				"position_id":"%POS_B%","result":"applied"}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := helpers.Pool(t)
+			ctx := context.Background()
+			areaA, posA := helpers.SeedOrganization(t, pool, "Área Incompleta A", "Cargo Incompleto A")
+			areaB, posB := helpers.SeedOrganization(t, pool, "Área Incompleta B", "Cargo Incompleto B")
+			workerID := helpers.SeedUser(t, pool, areaA, posA, "active")
+			createLegacyOrganizationHistory(t, pool)
+			at := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+			if _, err := pool.Exec(ctx, `INSERT INTO organization_history
+				(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id, created_at,
+				 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,'Área Incompleta B','Cargo Incompleto B','Área Incompleta A','Cargo Incompleto A')`,
+				workerID, areaB, posB, areaA, posA, workerID, at); err != nil {
+				t.Fatal(err)
+			}
+			metadata := tc.metadata
+			metadata = strings.ReplaceAll(metadata, "%AREA_A%", areaA.String())
+			metadata = strings.ReplaceAll(metadata, "%POS_A%", posA.String())
+			metadata = strings.ReplaceAll(metadata, "%AREA_B%", areaB.String())
+			metadata = strings.ReplaceAll(metadata, "%POS_B%", posB.String())
+			if _, err := pool.Exec(ctx, `INSERT INTO audit_events
+				(actor_user_id, action, target_type, target_id, metadata_json, created_at)
+				VALUES ($1,'user.profile.updated','user',$2,$3,$4)`,
+				workerID, workerID.String(), metadata, at.Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if err := runHistoryMigration(t, pool); err == nil {
+				t.Fatal("la migración aceptó un snapshot incompleto")
+			}
+			var enriched int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events
+				WHERE metadata_json->>'origin'='organization_history'`).Scan(&enriched); err != nil {
+				t.Fatal(err)
+			}
+			if enriched != 0 {
+				t.Fatalf("evento con snapshot incompleto enriquecido: %d", enriched)
+			}
+		})
+	}
+}
+
+func TestWorkerHistoryMigrationAcceptsExplicitNullSnapshots(t *testing.T) {
+	pool := helpers.Pool(t)
+	ctx := context.Background()
+	areaA, posA := helpers.SeedOrganization(t, pool, "Área Nula A", "Cargo Nulo A")
+	workerID := helpers.SeedUser(t, pool, areaA, posA, "active")
+	createLegacyOrganizationHistory(t, pool)
+	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `INSERT INTO organization_history
+		(user_id, area_id, position_id, previous_area_id, previous_position_id, actor_user_id, created_at,
+		 area_name_snapshot, position_name_snapshot, previous_area_name_snapshot, previous_position_name_snapshot)
+		VALUES ($1,NULL,NULL,$2,$3,$4,$5,'','','Área Nula A','Cargo Nulo A')`,
+		workerID, areaA, posA, workerID, at); err != nil {
+		t.Fatal(err)
+	}
+	var eventID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO audit_events
+		(actor_user_id, action, target_type, target_id, metadata_json, created_at)
+		VALUES ($1,'user.profile.updated','user',$2,$3,$4) RETURNING id`,
+		workerID, workerID.String(), `{"kind":"worker","changed_fields":["area","position"],
+			"before":{"status":"active","area":{"id":"`+areaA.String()+`","name":"Área Nula A"},
+			          "position":{"id":"`+posA.String()+`","name":"Cargo Nulo A"}},
+			"after":{"status":"active","area":null,"position":null},"result":"applied"}`, at.Add(time.Second)).Scan(&eventID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runHistoryMigration(t, pool); err != nil {
+		t.Fatalf("snapshots con nulos explícitos: %v", err)
+	}
+	var raw []byte
+	if err := pool.QueryRow(ctx, `SELECT metadata_json FROM audit_events WHERE id=$1`, eventID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var metadata struct {
+		Changed []string       `json:"changed_fields"`
+		After   map[string]any `json:"after"`
+	}
+	if err := json.Unmarshal(raw, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	if !contains(metadata.Changed, "area") || !contains(metadata.Changed, "position") {
+		t.Fatalf("cambios organizativos perdidos: %v", metadata.Changed)
+	}
+	area, areaPresent := metadata.After["area"]
+	position, positionPresent := metadata.After["position"]
+	if !areaPresent || area != nil || !positionPresent || position != nil {
+		t.Fatalf("los nulos explícitos no se conservaron: %+v", metadata.After)
 	}
 }
 

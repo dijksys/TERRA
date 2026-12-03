@@ -41,6 +41,16 @@ Resultado esperado:
 
 ## Límite de la verificación
 
+## Evidencia para eventos sin changed_fields
+
+- `user.profile.updated` antiguo solo se acepta si conserva snapshots `before` y `after`.
+- `admin.user.updated` antiguo sin snapshots solo se acepta cuando sus metadatos
+  demuestran que no hubo transición de estado y los IDs posteriores coinciden.
+- Si existe `before` o `after`, ambos son objetos completos con `area` y `position`, y sus
+  IDs deben coincidir con `organization_history`.
+- Un snapshot incompleto no se considera válido; un `null` explícito sí representa una
+  ausencia legítima.
+
 Sin un backup anterior a 0013 no es posible reconstruir el contenido original de
 `organization_history` ni demostrar retrospectivamente que cada emparejamiento fue
 correcto. El control reforzado de ambigüedad solo se ejecuta en bases que aún no hayan

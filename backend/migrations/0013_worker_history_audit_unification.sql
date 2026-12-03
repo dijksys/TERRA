@@ -36,31 +36,31 @@ SELECT h.id AS history_id, a.id AS event_id,
                     )
                     OR (
                         a.action = 'user.profile.updated'
-                        AND a.metadata_json ? 'area_id'
-                        AND a.metadata_json ? 'position_id'
+                        AND a.metadata_json ? 'before'
+                        AND a.metadata_json ? 'after'
                     )
                 )
             )
         )
         AND (
-            CASE WHEN a.metadata_json->'before' ? 'area'
-                 THEN (a.metadata_json->'before'->'area'->>'id') IS NOT DISTINCT FROM h.previous_area_id::text
-                 ELSE TRUE END
+            NOT (a.metadata_json ? 'before')
+            OR (
+                jsonb_typeof(a.metadata_json->'before') = 'object'
+                AND a.metadata_json->'before' ? 'area'
+                AND a.metadata_json->'before' ? 'position'
+                AND (a.metadata_json->'before'->'area'->>'id') IS NOT DISTINCT FROM h.previous_area_id::text
+                AND (a.metadata_json->'before'->'position'->>'id') IS NOT DISTINCT FROM h.previous_position_id::text
+            )
         )
         AND (
-            CASE WHEN a.metadata_json->'before' ? 'position'
-                 THEN (a.metadata_json->'before'->'position'->>'id') IS NOT DISTINCT FROM h.previous_position_id::text
-                 ELSE TRUE END
-        )
-        AND (
-            CASE WHEN a.metadata_json->'after' ? 'area'
-                 THEN (a.metadata_json->'after'->'area'->>'id') IS NOT DISTINCT FROM h.area_id::text
-                 ELSE TRUE END
-        )
-        AND (
-            CASE WHEN a.metadata_json->'after' ? 'position'
-                 THEN (a.metadata_json->'after'->'position'->>'id') IS NOT DISTINCT FROM h.position_id::text
-                 ELSE TRUE END
+            NOT (a.metadata_json ? 'after')
+            OR (
+                jsonb_typeof(a.metadata_json->'after') = 'object'
+                AND a.metadata_json->'after' ? 'area'
+                AND a.metadata_json->'after' ? 'position'
+                AND (a.metadata_json->'after'->'area'->>'id') IS NOT DISTINCT FROM h.area_id::text
+                AND (a.metadata_json->'after'->'position'->>'id') IS NOT DISTINCT FROM h.position_id::text
+            )
         )
     ) AS organization_evidence
 FROM organization_history h

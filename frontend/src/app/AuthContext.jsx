@@ -71,6 +71,7 @@ export function AuthProvider({ children }) {
     if (Object.prototype.hasOwnProperty.call(updated, 'status')) {
       setPendingProfile(updated.status === 'pending_profile')
     }
+    setError(null)
     return true
   }, [])
 
