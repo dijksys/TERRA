@@ -6,10 +6,20 @@ CREATE INDEX IF NOT EXISTS audit_events_target_created_idx
     ON audit_events (target_type, target_id, created_at DESC, id DESC);
 
 -- Solo se acepta un emparejamiento determinista por trabajador, actor, acción,
--- asignación posterior y proximidad temporal. Si una fila o un evento admite más
--- de un candidato, la migración falla en lugar de asignar snapshots arbitrarios.
+-- asignación posterior y proximidad temporal. Además, el evento debe demostrar
+-- que incluyó un cambio organizativo: changed_fields con area/position o un
+-- estado sin transición. Un evento exclusivamente de estado nunca se usa como
+-- evidencia de un cambio de área o cargo.
 CREATE TEMP TABLE migration_history_candidates ON COMMIT DROP AS
-SELECT h.id AS history_id, a.id AS event_id
+SELECT h.id AS history_id, a.id AS event_id,
+    (
+        COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'area'
+        OR COALESCE(a.metadata_json->'changed_fields', '[]'::jsonb) ? 'position'
+        OR (
+            a.metadata_json ? 'previous_status'
+            AND COALESCE(a.metadata_json->>'previous_status', '') = COALESCE(a.metadata_json->>'status', '')
+        )
+    ) AS organization_evidence
 FROM organization_history h
 JOIN audit_events a
   ON a.target_type = 'user'
@@ -24,17 +34,37 @@ JOIN audit_events a
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM migration_history_candidates GROUP BY history_id HAVING count(*) > 1) THEN
+    -- Si solo existe un evento de estado que coincide superficialmente, no se
+    -- puede demostrar que corresponda al cambio organizativo: detener.
+    IF EXISTS (
+        SELECT 1 FROM migration_history_candidates c
+        WHERE NOT c.organization_evidence
+          AND NOT EXISTS (
+              SELECT 1 FROM migration_history_candidates e
+              WHERE e.history_id = c.history_id AND e.organization_evidence
+          )
+    ) THEN
+        RAISE EXCEPTION 'Correspondencia histórica no demostrable: solo existe un evento de estado.';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM migration_history_candidates
+        WHERE organization_evidence
+        GROUP BY history_id HAVING count(*) > 1
+    ) THEN
         RAISE EXCEPTION 'Correspondencia histórica ambigua: una fila coincide con varios eventos.';
     END IF;
-    IF EXISTS (SELECT 1 FROM migration_history_candidates GROUP BY event_id HAVING count(*) > 1) THEN
+    IF EXISTS (
+        SELECT 1 FROM migration_history_candidates
+        WHERE organization_evidence
+        GROUP BY event_id HAVING count(*) > 1
+    ) THEN
         RAISE EXCEPTION 'Correspondencia histórica ambigua: un evento coincide con varias filas.';
     END IF;
 END;
 $$;
 
 CREATE TEMP TABLE migration_history_matches ON COMMIT DROP AS
-SELECT history_id, event_id FROM migration_history_candidates;
+SELECT history_id, event_id FROM migration_history_candidates WHERE organization_evidence;
 
 -- Enriquecer el evento ya existente con el formato completo antes/después.
 UPDATE audit_events a

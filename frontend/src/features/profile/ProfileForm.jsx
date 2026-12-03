@@ -6,7 +6,7 @@ import { Alert, Button, Field, Input, Select, Spinner } from '../../components/u
 
 export default function ProfileForm({ user, onSaved, submitLabel = 'Guardar perfil', allowCancel = false, onCancel, variant = 'default' }) {
   const workspace = variant === 'workspace'
-  const { refresh } = useAuth()
+  const { refresh, syncProfile } = useAuth()
   const [form, setForm] = useState({
     first_name: user?.first_name || '',
     last_name: user?.last_name || '',
@@ -21,6 +21,8 @@ export default function ProfileForm({ user, onSaved, submitLabel = 'Guardar perf
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [saving, setSaving] = useState(false)
+  const [needsSessionSync, setNeedsSessionSync] = useState(false)
+  const [confirmedUser, setConfirmedUser] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -78,14 +80,43 @@ export default function ProfileForm({ user, onSaved, submitLabel = 'Guardar perf
       return
     }
     setSaving(true)
+    setNeedsSessionSync(false)
     try {
       const updated = await api.patch('/me/profile', form)
-      setSuccess('Perfil actualizado correctamente.')
-      await refresh()
+      const refreshed = await refresh()
+      if (!refreshed) {
+        if (!syncProfile(updated)) {
+          setConfirmedUser(updated)
+          setNeedsSessionSync(true)
+          setSuccess('El perfil se guardó correctamente, pero la sesión necesita actualizarse.')
+          return
+        }
+        setSuccess('Perfil actualizado correctamente. La sesión se sincronizó con la respuesta confirmada.')
+      } else {
+        setSuccess('Perfil actualizado correctamente.')
+      }
       onSaved?.(updated)
     } catch (err) {
       setError(err.message)
       if (err.fields) setErrors(err.fields)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const retrySession = async () => {
+    setError('')
+    setSaving(true)
+    try {
+      const data = await refresh()
+      if (!data) {
+        setError('No fue posible actualizar la sesión. Inicie sesión nuevamente.')
+        return
+      }
+      syncProfile(data.user || confirmedUser)
+      setNeedsSessionSync(false)
+      setSuccess('Sesión actualizada correctamente.')
+      onSaved?.(data.user || confirmedUser)
     } finally {
       setSaving(false)
     }
@@ -162,6 +193,11 @@ export default function ProfileForm({ user, onSaved, submitLabel = 'Guardar perf
     <form onSubmit={submit} noValidate className={workspace ? 'space-y-7' : 'space-y-4'}>
       {error ? <Alert tone="error">{error}</Alert> : null}
       {success ? <Alert tone="success">{success}</Alert> : null}
+      {needsSessionSync ? (
+        <Button type="button" variant="secondary" onClick={retrySession} disabled={saving}>
+          Reintentar sincronización
+        </Button>
+      ) : null}
 
       {workspace ? (
         <section data-testid="profile-personal-section" className="space-y-4">

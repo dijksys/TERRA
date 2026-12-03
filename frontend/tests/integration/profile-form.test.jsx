@@ -9,9 +9,12 @@ vi.mock('../../src/services/api', () => ({
   queryString: () => '',
 }))
 
-const auth = vi.hoisted(() => ({ refresh: vi.fn().mockResolvedValue(undefined) }))
+const auth = vi.hoisted(() => ({
+  refresh: vi.fn().mockResolvedValue(undefined),
+  syncProfile: vi.fn().mockReturnValue(true),
+}))
 vi.mock('../../src/app/AuthContext', () => ({
-  useAuth: () => ({ refresh: auth.refresh }),
+  useAuth: () => ({ refresh: auth.refresh, syncProfile: auth.syncProfile }),
 }))
 
 describe('ProfileForm', () => {
@@ -19,6 +22,9 @@ describe('ProfileForm', () => {
     api.get.mockReset()
     api.patch.mockReset()
     auth.refresh.mockClear()
+    auth.refresh.mockResolvedValue({ user: workerUser })
+    auth.syncProfile.mockClear()
+    auth.syncProfile.mockReturnValue(true)
     api.get.mockImplementation((path) => {
       if (path === '/public/areas') return Promise.resolve({ data: [{ id: 'area-1', name: 'Sistemas' }] })
       if (path === '/public/areas/area-1/positions') return Promise.resolve({ data: [{ id: 'pos-1', name: 'Analista' }] })
@@ -59,7 +65,42 @@ describe('ProfileForm', () => {
       position_id: 'pos-1',
     }))
     await waitFor(() => expect(auth.refresh).toHaveBeenCalledTimes(1))
+    expect(auth.syncProfile).not.toHaveBeenCalled()
     expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('recupera el contexto con la respuesta confirmada si refresh falla', async () => {
+    const onSaved = vi.fn()
+    const updated = { ...workerUser, status: 'active' }
+    api.patch.mockResolvedValue(updated)
+    auth.refresh.mockResolvedValue(null)
+    render(<ProfileForm user={workerUser} onSaved={onSaved} />)
+    await waitFor(() => expect(screen.getByLabelText('Área')).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /Guardar perfil/i }))
+    expect(await screen.findByText(/La sesión se sincronizó con la respuesta confirmada/)).toBeInTheDocument()
+    expect(auth.syncProfile).toHaveBeenCalledWith(updated)
+    expect(onSaved).toHaveBeenCalledWith(updated)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('ofrece reintentar la sesión sin repetir el PATCH cuando el refresh expiró', async () => {
+    const onSaved = vi.fn()
+    const updated = { ...workerUser, status: 'active' }
+    api.patch.mockResolvedValue(updated)
+    auth.refresh.mockResolvedValueOnce(null)
+    auth.syncProfile.mockReturnValueOnce(false)
+    render(<ProfileForm user={workerUser} onSaved={onSaved} />)
+    await waitFor(() => expect(screen.getByLabelText('Área')).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /Guardar perfil/i }))
+    expect(await screen.findByText(/El perfil se guardó correctamente, pero la sesión necesita actualizarse/)).toBeInTheDocument()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(api.patch).toHaveBeenCalledTimes(1)
+
+    auth.refresh.mockResolvedValueOnce({ user: updated })
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar sincronización' }))
+    expect(await screen.findByText('Sesión actualizada correctamente.')).toBeInTheDocument()
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(onSaved).toHaveBeenCalledWith(updated)
   })
 
   it('maneja un HTTP 500 sin mostrar éxito ni refrescar la sesión', async () => {

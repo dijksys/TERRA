@@ -44,7 +44,8 @@ export default function WorkerChangeSummary({ event }) {
   const fields = changedFields(event)
   const before = snapshotRows(event.metadata?.before, fields)
   const after = snapshotRows(event.metadata?.after, fields)
-  const visible = fields.filter((field) => FIELD_LABELS[field])
+  const personalChanged = fields.includes('first_name') || fields.includes('last_name')
+  const visible = fields.filter((field) => field === 'status' || field === 'area' || field === 'position')
 
   return (
     <div className="rounded-xl border border-border bg-surface p-3 text-sm">
@@ -53,6 +54,9 @@ export default function WorkerChangeSummary({ event }) {
         <p className="text-xs text-slate-500">{formatDate(event.created_at)}</p>
       </div>
       <p className="mt-0.5 text-xs text-slate-500">{event.actor_name || 'Sistema'}</p>
+      {personalChanged ? (
+        <p className="mt-2 text-xs text-slate-500">Datos personales actualizados</p>
+      ) : null}
       {visible.length > 0 ? (
         <p className="mt-2 text-xs text-slate-500">
           Campos modificados: {visible.map((field) => FIELD_LABELS[field]).join(', ')}

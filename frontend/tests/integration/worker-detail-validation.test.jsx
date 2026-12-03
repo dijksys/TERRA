@@ -80,6 +80,14 @@ describe('WorkerDetailPage', () => {
                 before: { status: 'active' }, after: { status: 'suspended' },
               },
             },
+            {
+              id: 3, action: 'user.profile.updated', actor_name: 'María Fernanda',
+              created_at: '2026-01-01T09:00:00Z',
+              metadata: {
+                kind: 'worker', changed_fields: ['first_name', 'last_name'], result: 'applied',
+                before: {}, after: {},
+              },
+            },
           ],
         })
       }
@@ -101,6 +109,7 @@ describe('WorkerDetailPage', () => {
     expect(screen.getByText('Sistema')).toBeInTheDocument()
     expect(screen.getAllByText('Antes')).toHaveLength(2)
     expect(screen.getAllByText('Después')).toHaveLength(2)
+    expect(screen.getByText('Datos personales actualizados')).toBeInTheDocument()
     expect(screen.getAllByText(/Activo/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Suspendido/).length).toBeGreaterThan(0)
   })

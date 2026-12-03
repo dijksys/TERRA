@@ -13,8 +13,10 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const refreshPromiseRef = useRef(null)
+  const userRef = useRef(null)
 
   const clear = useCallback(() => {
+    userRef.current = null
     setUser(null)
     setPermissions([])
     setMustRotate(false)
@@ -23,6 +25,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   const apply = useCallback((data) => {
+    userRef.current = data.user
     setUser(data.user)
     setPermissions(data.permissions || [])
     setMustRotate(Boolean(data.must_rotate_password))
@@ -54,6 +57,23 @@ export function AuthProvider({ children }) {
     return request
   }, [apply, clear])
 
+  // Aplica el perfil confirmado por el PATCH sin aceptar roles ni permisos del cuerpo.
+  const syncProfile = useCallback((updated) => {
+    const current = userRef.current
+    if (!current || !updated) return false
+    const merged = { ...current }
+    for (const field of ['first_name', 'last_name', 'display_name', 'area_id', 'area_name',
+      'position_id', 'position_name', 'status', 'updated_at']) {
+      if (Object.prototype.hasOwnProperty.call(updated, field)) merged[field] = updated[field]
+    }
+    userRef.current = merged
+    setUser(merged)
+    if (Object.prototype.hasOwnProperty.call(updated, 'status')) {
+      setPendingProfile(updated.status === 'pending_profile')
+    }
+    return true
+  }, [])
+
   useEffect(() => {
     refresh()
   }, [refresh])
@@ -79,6 +99,7 @@ export function AuthProvider({ children }) {
       error,
       refresh,
       apply,
+      syncProfile,
       logout,
       clear,
       isAdmin: Boolean(user?.roles?.includes('admin')),
@@ -86,7 +107,8 @@ export function AuthProvider({ children }) {
       isWorker: isWorkerAccount(user),
       can: (permission) => permissions.includes(permission),
     }),
-    [user, permissions, mustRotate, hasLocalCredentials, pendingProfile, loading, error, refresh, apply, logout, clear],
+    [user, permissions, mustRotate, hasLocalCredentials, pendingProfile, loading, error, refresh, apply,
+      syncProfile, logout, clear],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

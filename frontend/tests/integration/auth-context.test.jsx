@@ -29,7 +29,11 @@ function AuthProbe() {
       <p>{auth.hasLocalCredentials ? 'credenciales locales' : 'sin credenciales locales'}</p>
       <p>{auth.can('admin.dashboard.read') ? 'puede dashboard' : 'sin permiso'}</p>
       <p>{auth.error ? `error:${auth.error.message}` : 'sin error'}</p>
+      <p>{auth.pendingProfile ? 'perfil pendiente' : 'perfil activo'}</p>
       <button type="button" onClick={auth.refresh}>refrescar</button>
+      <button type="button" onClick={() => auth.syncProfile({ ...auth.user, first_name: 'Nuevo', display_name: 'Nuevo', status: 'active', roles: ['admin'] })}>
+        sincronizar perfil
+      </button>
       <button type="button" onClick={auth.logout}>salir</button>
     </div>
   )
@@ -99,6 +103,39 @@ describe('AuthProvider', () => {
     render(<StrictMode><AuthProvider><AuthProbe /></AuthProvider></StrictMode>)
     expect(await screen.findByText('sin sesión')).toBeInTheDocument()
     expect(screen.getByText('sin error')).toBeInTheDocument()
+  })
+
+  it('sincroniza el perfil confirmado sin aceptar roles ni permisos del cuerpo', async () => {
+    api.get.mockResolvedValue(meResponse)
+    render(<AuthProvider><AuthProbe /></AuthProvider>)
+    await screen.findByText('Ada Admin')
+    expect(screen.getByText('admin')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'sincronizar perfil' }))
+    expect(await screen.findByText('Nuevo')).toBeInTheDocument()
+    expect(screen.getByText('admin')).toBeInTheDocument()
+    expect(screen.getByText('puede dashboard')).toBeInTheDocument()
+    expect(screen.getByText('perfil activo')).toBeInTheDocument()
+  })
+
+  it('no sincroniza un perfil confirmado si la sesión ya fue invalidada', async () => {
+    api.get.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 401 }))
+    function SyncProbe() {
+      const auth = useAuth()
+      if (auth.loading) return <p>cargando</p>
+      return (
+        <button type="button" onClick={() => {
+          const applied = auth.syncProfile({ status: 'active', first_name: 'Fantasma' })
+          document.title = applied ? 'aplicado' : 'rechazado'
+        }}>
+          sincronizar
+        </button>
+      )
+    }
+    render(<AuthProvider><SyncProbe /></AuthProvider>)
+    await screen.findByRole('button', { name: 'sincronizar' })
+    fireEvent.click(screen.getByRole('button', { name: 'sincronizar' }))
+    expect(document.title).toBe('rechazado')
   })
 
   it('no convierte un error de servidor en una sesión válida', async () => {
